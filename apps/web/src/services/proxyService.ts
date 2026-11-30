@@ -48,7 +48,8 @@ export async function executeDesktopDirectRequest(
   if (!win.apiOpenDesktop?.executeRequest) {
     throw new Error('Desktop Local Proxy is not available');
   }
-  return win.apiOpenDesktop.executeRequest(payload);
+  const plainPayload = JSON.parse(JSON.stringify(payload)) as ProxyExecuteRequest;
+  return win.apiOpenDesktop.executeRequest(plainPayload);
 }
 
 export async function executeProxyRequest(
