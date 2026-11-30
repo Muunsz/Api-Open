@@ -30,8 +30,12 @@ contextBridge.exposeInMainWorld('apiOpenDesktop', {
     return () => ipcRenderer.removeListener('api-open:deep-link', handler);
   },
   terminalStart: (options) => ipcRenderer.invoke('api-open:terminal-start', options),
-  terminalWrite: (input) => ipcRenderer.invoke('api-open:terminal-write', input),
-  terminalKill: () => ipcRenderer.invoke('api-open:terminal-kill'),
+  terminalWrite: (payload) => ipcRenderer.invoke('api-open:terminal-write', payload),
+  terminalKill: (options) => ipcRenderer.invoke('api-open:terminal-kill', options),
+  selectFolder: (options) => ipcRenderer.invoke('api-open:select-folder', options),
+  gitExec: (payload) => ipcRenderer.invoke('api-open:git-exec', payload),
+  gitSyncWrite: (payload) => ipcRenderer.invoke('api-open:git-sync-write', payload),
+  gitSyncRead: (payload) => ipcRenderer.invoke('api-open:git-sync-read', payload),
   onTerminalData: (callback) => {
     const handler = (_event, payload) => callback(payload);
     ipcRenderer.on('api-open:terminal-data', handler);

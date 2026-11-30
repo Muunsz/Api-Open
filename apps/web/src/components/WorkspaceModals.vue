@@ -1,27 +1,29 @@
 <script setup lang="ts">
+import { defineAsyncComponent } from 'vue';
 import type { CollectionDto } from '../stores/workspace';
 import type { GqlFieldSummary } from '../utils/graphqlIntrospection';
 import {
-  ApiDocsDialog,
-  CodeSnippetDialog,
-  CollectionSettingsDialog,
-  CollectionSnapshotsDialog,
-  DbClientDialog,
-  DownloadAppDialog,
-  FlowsDialog,
-  GitSyncDialog,
-  GraphqlSchemaDialog,
   ImportCurlDialog,
-  KeyboardShortcutsDrawer,
   MobileSidebarDrawer,
-  MonitorsDialog,
   NewCollectionDialog,
-  OpenApiViewerDialog,
-  ProxyRecorderDialog,
   QuickSearchDialog,
   SaveRequestDialog,
-  SchemasDialog,
 } from './modals';
+
+const ApiDocsDialog = defineAsyncComponent(() => import('./modals/ApiDocsDialog.vue'));
+const CodeSnippetDialog = defineAsyncComponent(() => import('./modals/CodeSnippetDialog.vue'));
+const CollectionSettingsDialog = defineAsyncComponent(() => import('./modals/CollectionSettingsDialog.vue'));
+const CollectionSnapshotsDialog = defineAsyncComponent(() => import('./modals/CollectionSnapshotsDialog.vue'));
+const DbClientDialog = defineAsyncComponent(() => import('./modals/DbClientDialog.vue'));
+const DownloadAppDialog = defineAsyncComponent(() => import('./modals/DownloadAppDialog.vue'));
+const FlowsDialog = defineAsyncComponent(() => import('./modals/FlowsDialog.vue'));
+const GitSyncDialog = defineAsyncComponent(() => import('./modals/GitSyncDialog.vue'));
+const GraphqlSchemaDialog = defineAsyncComponent(() => import('./modals/GraphqlSchemaDialog.vue'));
+const KeyboardShortcutsDrawer = defineAsyncComponent(() => import('./modals/KeyboardShortcutsDrawer.vue'));
+const MonitorsDialog = defineAsyncComponent(() => import('./modals/MonitorsDialog.vue'));
+const OpenApiViewerDialog = defineAsyncComponent(() => import('./modals/OpenApiViewerDialog.vue'));
+const ProxyRecorderDialog = defineAsyncComponent(() => import('./modals/ProxyRecorderDialog.vue'));
+const SchemasDialog = defineAsyncComponent(() => import('./modals/SchemasDialog.vue'));
 
 defineProps<{
   saveVisible: boolean;

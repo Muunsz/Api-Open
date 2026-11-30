@@ -11,7 +11,8 @@ export default defineConfig({
       output: {
         manualChunks: {
           'vendor-vue': ['vue', 'pinia', 'vue-router'],
-          'vendor-element': ['element-plus', '@element-plus/icons-vue'],
+          'vendor-element': ['element-plus'],
+          'vendor-icons': ['@element-plus/icons-vue'],
           'vendor-supabase': ['@supabase/supabase-js'],
           'vendor-utils': ['js-yaml', '@keenthemes/ktui'],
         },

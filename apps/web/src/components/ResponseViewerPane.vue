@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, defineAsyncComponent, ref } from 'vue';
 import {
   CopyDocument,
   Delete,
@@ -20,7 +20,8 @@ import type {
   ResponseViewMode,
 } from '../types/app';
 import JsonTreeNode from './JsonTreeNode.vue';
-import Base64ImageDialog from './modals/Base64ImageDialog.vue';
+
+const Base64ImageDialog = defineAsyncComponent(() => import('./modals/Base64ImageDialog.vue'));
 
 defineEmits<{
   (e: 'copy-response'): void;

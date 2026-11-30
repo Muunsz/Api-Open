@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, nextTick, ref, watch } from 'vue';
 import {
   Collection,
   Connection,
@@ -312,6 +312,15 @@ async function handleUniversalFileSelected(e: Event) {
     const res = await ws.importUniversalCollection(text, fileName, targetParent);
     ElMessage.success(`Imported "${res.name}" (${res.format})`);
   });
+}
+
+const MockServerDialog = defineAsyncComponent(() => import('./modals/MockServerDialog.vue'));
+const mockServerVisible = ref(false);
+const mockServerCollection = ref<CollectionDto | null>(null);
+
+function openMockServer(col: CollectionDto) {
+  mockServerCollection.value = col;
+  mockServerVisible.value = true;
 }
 
 async function copyMockUrl(col: CollectionDto) {
@@ -862,6 +871,12 @@ defineExpose({
                             Version Snapshots
                           </el-dropdown-item>
                           <el-dropdown-item
+                            :icon="Monitor"
+                            @click="openMockServer(data.collection)"
+                          >
+                            Mock Server &amp; Endpoints
+                          </el-dropdown-item>
+                          <el-dropdown-item
                             :icon="CopyDocument"
                             @click="copyMockUrl(data.collection)"
                           >
@@ -1198,6 +1213,11 @@ defineExpose({
     :class="{ 'is-horizontal': isSidebarVertical }"
     title="Drag to resize sidebar"
     @mousedown="startSidebarResize"
+  />
+
+  <MockServerDialog
+    v-model:visible="mockServerVisible"
+    :collection="mockServerCollection"
   />
 </template>
 

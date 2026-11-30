@@ -6,7 +6,7 @@ const {
   ipcMain,
   shell,
 } = require('electron');
-const { spawn } = require('node:child_process');
+const { execFile, spawn } = require('node:child_process');
 const fs = require('node:fs');
 const http = require('node:http');
 const https = require('node:https');
@@ -845,16 +845,17 @@ if (!app.requestSingleInstanceLock()) {
       }
     });
 
-    let terminalProc = null;
+    const terminalProcs = new Map();
 
-    function startDesktopTerminal(sender, customCwd) {
-      if (terminalProc && !terminalProc.killed) {
+    function startDesktopTerminal(sender, sessionId = 'default', customCwd) {
+      const existing = terminalProcs.get(sessionId);
+      if (existing && !existing.killed) {
         try {
-          terminalProc.kill();
+          existing.kill();
         } catch {
           // ignore
         }
-        terminalProc = null;
+        terminalProcs.delete(sessionId);
       }
 
       const cwd =
@@ -869,66 +870,192 @@ if (!app.requestSingleInstanceLock()) {
         ? ['-NoLogo', '-NoExit', '-Command', '-']
         : [];
 
-      terminalProc = spawn(shellCmd, shellArgs, {
+      const proc = spawn(shellCmd, shellArgs, {
         cwd,
         env: { ...process.env, TERM: 'xterm-256color' },
         windowsHide: true,
       });
+      terminalProcs.set(sessionId, proc);
 
-      terminalProc.stdout.on('data', (chunk) => {
+      proc.stdout.on('data', (chunk) => {
         if (!sender.isDestroyed()) {
           sender.send('api-open:terminal-data', {
+            sessionId,
             text: chunk.toString('utf8'),
             stream: 'stdout',
           });
         }
       });
 
-      terminalProc.stderr.on('data', (chunk) => {
+      proc.stderr.on('data', (chunk) => {
         if (!sender.isDestroyed()) {
           sender.send('api-open:terminal-data', {
+            sessionId,
             text: chunk.toString('utf8'),
             stream: 'stderr',
           });
         }
       });
 
-      terminalProc.on('exit', (code) => {
+      proc.on('exit', (code) => {
         if (!sender.isDestroyed()) {
-          sender.send('api-open:terminal-exit', { code });
+          sender.send('api-open:terminal-exit', { sessionId, code });
         }
-        terminalProc = null;
+        if (terminalProcs.get(sessionId) === proc) {
+          terminalProcs.delete(sessionId);
+        }
       });
 
       return {
         ok: true,
+        sessionId,
         shell: isWin ? 'PowerShell' : path.basename(shellCmd),
         cwd,
       };
     }
 
     ipcMain.handle('api-open:terminal-start', async (event, options = {}) => {
-      return startDesktopTerminal(event.sender, options?.cwd);
+      const sessionId = String(options?.sessionId || 'default');
+      return startDesktopTerminal(event.sender, sessionId, options?.cwd);
     });
 
-    ipcMain.handle('api-open:terminal-write', async (_event, input) => {
-      if (!terminalProc || terminalProc.killed || !terminalProc.stdin.writable) {
+    ipcMain.handle('api-open:terminal-write', async (_event, payload) => {
+      const isObj = payload && typeof payload === 'object';
+      const sessionId = String((isObj ? payload.sessionId : null) || 'default');
+      const input = isObj ? payload.input : payload;
+      const proc = terminalProcs.get(sessionId);
+      if (!proc || proc.killed || !proc.stdin.writable) {
         return { ok: false, error: 'Terminal session is not running' };
       }
-      terminalProc.stdin.write(String(input ?? ''));
+      proc.stdin.write(String(input ?? ''));
       return { ok: true };
     });
 
-    ipcMain.handle('api-open:terminal-kill', async () => {
-      if (terminalProc && !terminalProc.killed) {
-        try {
-          terminalProc.kill();
-        } catch {
-          // ignore
+    ipcMain.handle('api-open:terminal-kill', async (_event, options = {}) => {
+      const sessionId = options?.sessionId ? String(options.sessionId) : null;
+      if (sessionId) {
+        const proc = terminalProcs.get(sessionId);
+        if (proc && !proc.killed) {
+          try {
+            proc.kill();
+          } catch {
+            // ignore
+          }
         }
-        terminalProc = null;
+        terminalProcs.delete(sessionId);
+      } else {
+        for (const [id, proc] of terminalProcs.entries()) {
+          if (proc && !proc.killed) {
+            try {
+              proc.kill();
+            } catch {
+              // ignore
+            }
+          }
+          terminalProcs.delete(id);
+        }
       }
       return { ok: true };
+    });
+
+    ipcMain.handle('api-open:select-folder', async (_event, options = {}) => {
+      const res = await dialog.showOpenDialog(mainWindow, {
+        title: options?.title || 'Select Folder',
+        defaultPath: options?.defaultPath && fs.existsSync(options.defaultPath) ? options.defaultPath : undefined,
+        properties: ['openDirectory', 'createDirectory'],
+      });
+      if (res.canceled || !res.filePaths?.length) {
+        return { canceled: true, path: null };
+      }
+      return { canceled: false, path: res.filePaths[0] };
+    });
+
+    const ALLOWED_GIT_SUBCOMMANDS = new Set([
+      'status',
+      'branch',
+      'checkout',
+      'switch',
+      'add',
+      'commit',
+      'pull',
+      'push',
+      'log',
+      'rev-parse',
+      'remote',
+      'init',
+    ]);
+
+    ipcMain.handle('api-open:git-exec', async (_event, { cwd, args = [] } = {}) => {
+      if (!cwd || !fs.existsSync(cwd)) {
+        return { ok: false, stdout: '', stderr: 'Working directory does not exist' };
+      }
+      const cleanArgs = Array.isArray(args) ? args.map((a) => String(a)) : [];
+      const sub = cleanArgs[0];
+      if (!sub || !ALLOWED_GIT_SUBCOMMANDS.has(sub)) {
+        return { ok: false, stdout: '', stderr: `Unsupported git subcommand: ${sub || '(empty)'}` };
+      }
+      return new Promise((resolve) => {
+        execFile(
+          'git',
+          cleanArgs,
+          { cwd, windowsHide: true, maxBuffer: 2 * 1024 * 1024 },
+          (error, stdout, stderr) => {
+            if (error) {
+              resolve({
+                ok: false,
+                code: typeof error.code === 'number' ? error.code : 1,
+                stdout: stdout || '',
+                stderr: stderr || error.message,
+              });
+              return;
+            }
+            resolve({
+              ok: true,
+              code: 0,
+              stdout: stdout || '',
+              stderr: stderr || '',
+            });
+          },
+        );
+      });
+    });
+
+    ipcMain.handle('api-open:git-sync-write', async (_event, { folderPath, files = [] } = {}) => {
+      if (!folderPath) return { ok: false, error: 'Missing folderPath' };
+      try {
+        fs.mkdirSync(folderPath, { recursive: true });
+        let written = 0;
+        for (const f of files) {
+          if (!f?.name || typeof f.content !== 'string') continue;
+          const safeName = path.basename(String(f.name));
+          fs.writeFileSync(path.join(folderPath, safeName), f.content, 'utf8');
+          written += 1;
+        }
+        return { ok: true, written };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : 'Write failed' };
+      }
+    });
+
+    ipcMain.handle('api-open:git-sync-read', async (_event, { folderPath } = {}) => {
+      if (!folderPath || !fs.existsSync(folderPath)) {
+        return { ok: false, files: [], error: 'Folder does not exist' };
+      }
+      try {
+        const entries = fs.readdirSync(folderPath, { withFileTypes: true });
+        const files = [];
+        for (const entry of entries) {
+          if (!entry.isFile() || !entry.name.toLowerCase().endsWith('.json')) continue;
+          const full = path.join(folderPath, entry.name);
+          files.push({
+            name: entry.name,
+            content: fs.readFileSync(full, 'utf8'),
+          });
+        }
+        return { ok: true, files };
+      } catch (err) {
+        return { ok: false, files: [], error: err instanceof Error ? err.message : 'Read failed' };
+      }
     });
 
     createWindow();

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { nextTick, onUnmounted, ref, watch } from 'vue';
-import { useTabsStore } from '../stores/tabs';
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
+import { FolderOpened, Plus, Close } from '@element-plus/icons-vue';
 import { useWorkspaceStore } from '../stores/workspace';
 
 const props = defineProps<{
@@ -13,19 +13,132 @@ const emit = defineEmits<{
 
 interface TerminalBridge {
   isDesktop?: boolean;
-  terminalStart?: (opts?: { cwd?: string }) => Promise<{
+  terminalStart?: (opts?: { sessionId?: string; cwd?: string }) => Promise<{
     ok: boolean;
+    sessionId?: string;
     shell: string;
     cwd: string;
   }>;
-  terminalWrite?: (input: string) => Promise<{ ok: boolean; error?: string }>;
-  terminalKill?: () => Promise<{ ok: boolean }>;
+  terminalWrite?: (
+    payload: { sessionId?: string; input: string } | string,
+  ) => Promise<{ ok: boolean; error?: string }>;
+  terminalKill?: (opts?: { sessionId?: string }) => Promise<{ ok: boolean }>;
+  selectFolder?: (opts?: { title?: string; defaultPath?: string }) => Promise<{
+    canceled: boolean;
+    path: string | null;
+  }>;
   onTerminalData?: (
-    cb: (payload: { text: string; stream: 'stdout' | 'stderr' }) => void,
+    cb: (payload: {
+      sessionId?: string;
+      text: string;
+      stream: 'stdout' | 'stderr';
+    }) => void,
   ) => () => void;
   onTerminalExit?: (
-    cb: (payload: { code: number | null }) => void,
+    cb: (payload: { sessionId?: string; code: number | null }) => void,
   ) => () => void;
+}
+
+interface AnsiSegment {
+  text: string;
+  color?: string;
+  bold?: boolean;
+  dim?: boolean;
+}
+
+interface TerminalTab {
+  id: string;
+  title: string;
+  shellLabel: string;
+  cwd: string;
+  started: boolean;
+  outputText: string;
+}
+
+const ANSI_COLORS: Record<number, string> = {
+  30: '#475569',
+  31: '#f87171',
+  32: '#4ade80',
+  33: '#facc15',
+  34: '#60a5fa',
+  35: '#c084fc',
+  36: '#22d3ee',
+  37: '#e2e8f0',
+  90: '#94a3b8',
+  91: '#fca5a5',
+  92: '#86efac',
+  93: '#fde047',
+  94: '#93c5fd',
+  95: '#d8b4fe',
+  96: '#67e8f9',
+  97: '#ffffff',
+};
+
+function parseAnsiSegments(raw: string): AnsiSegment[] {
+  if (!raw) return [];
+  const regex = /\x1b\[([0-9;]*)m/g;
+  const segments: AnsiSegment[] = [];
+  let lastIndex = 0;
+  let color: string | undefined;
+  let bold = false;
+  let dim = false;
+
+  for (const match of raw.matchAll(regex)) {
+    const idx = match.index ?? 0;
+    if (idx > lastIndex) {
+      segments.push({
+        text: raw.slice(lastIndex, idx),
+        color,
+        bold,
+        dim,
+      });
+    }
+    const codes = (match[1] || '0')
+      .split(';')
+      .map((n) => Number.parseInt(n || '0', 10));
+    for (const code of codes) {
+      if (code === 0) {
+        color = undefined;
+        bold = false;
+        dim = false;
+      } else if (code === 1) {
+        bold = true;
+      } else if (code === 2) {
+        dim = true;
+      } else if (code === 22) {
+        bold = false;
+        dim = false;
+      } else if (code === 39) {
+        color = undefined;
+      } else if (ANSI_COLORS[code]) {
+        color = ANSI_COLORS[code];
+      }
+    }
+    lastIndex = idx + match[0].length;
+  }
+
+  if (lastIndex < raw.length) {
+    segments.push({
+      text: raw.slice(lastIndex),
+      color,
+      bold,
+      dim,
+    });
+  }
+  return segments;
+}
+
+const HISTORY_STORAGE_KEY = 'api-open:terminal-history';
+function loadHistory(): string[] {
+  try {
+    const raw = localStorage.getItem(HISTORY_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed)
+      ? parsed.filter((x): x is string => typeof x === 'string').slice(0, 100)
+      : [];
+  } catch {
+    return [];
+  }
 }
 
 const bridge = (window as unknown as { apiOpenDesktop?: TerminalBridge })
@@ -33,15 +146,33 @@ const bridge = (window as unknown as { apiOpenDesktop?: TerminalBridge })
 const isDesktop = Boolean(bridge?.isDesktop && bridge?.terminalStart);
 
 const ws = useWorkspaceStore();
-const tabsStore = useTabsStore();
+
+let tabCounter = 1;
+function createTabState(cwd = ''): TerminalTab {
+  const num = tabCounter++;
+  return {
+    id: `term-${num}-${Date.now()}`,
+    title: `Terminal ${num}`,
+    shellLabel: isDesktop ? 'Starting...' : 'Web Shell',
+    cwd,
+    started: false,
+    outputText: '',
+  };
+}
+
+const termTabs = ref<TerminalTab[]>([createTabState()]);
+const activeTabId = ref(termTabs.value[0].id);
+const activeTab = computed(
+  () => termTabs.value.find((t) => t.id === activeTabId.value) || termTabs.value[0],
+);
+const renderedSegments = computed(() =>
+  parseAnsiSegments(activeTab.value?.outputText || ''),
+);
 
 const drawerHeight = ref(280);
 const isResizing = ref(false);
-const shellLabel = ref(isDesktop ? 'Starting...' : 'Web Console Shell');
-const shellStarted = ref(false);
-const outputText = ref('');
 const commandInput = ref('');
-const commandHistory = ref<string[]>([]);
+const commandHistory = ref<string[]>(loadHistory());
 const historyIndex = ref(-1);
 const outputPreRef = ref<HTMLElement | null>(null);
 const inputRef = ref<HTMLInputElement | null>(null);
@@ -49,139 +180,222 @@ const inputRef = ref<HTMLInputElement | null>(null);
 let cleanupData: (() => void) | null = null;
 let cleanupExit: (() => void) | null = null;
 
-function appendOutput(text: string) {
-  outputText.value += text;
-  if (outputText.value.length > 120_000) {
-    outputText.value = outputText.value.slice(-100_000);
+function appendOutputTo(tabId: string, text: string) {
+  const tab = termTabs.value.find((t) => t.id === tabId);
+  if (!tab) return;
+  tab.outputText += text;
+  if (tab.outputText.length > 120_000) {
+    tab.outputText = tab.outputText.slice(-100_000);
   }
-  nextTick(() => {
-    if (outputPreRef.value) {
-      outputPreRef.value.scrollTop = outputPreRef.value.scrollHeight;
-    }
-  });
+  if (tab.id === activeTabId.value) {
+    nextTick(() => {
+      if (outputPreRef.value) {
+        outputPreRef.value.scrollTop = outputPreRef.value.scrollHeight;
+      }
+    });
+  }
 }
 
-async function initDesktopShell() {
+function attachListeners() {
+  if (!cleanupData && bridge?.onTerminalData) {
+    cleanupData = bridge.onTerminalData((payload) => {
+      const targetId = payload.sessionId || activeTabId.value;
+      appendOutputTo(targetId, payload.text);
+    });
+  }
+  if (!cleanupExit && bridge?.onTerminalExit) {
+    cleanupExit = bridge.onTerminalExit((payload) => {
+      const targetId = payload.sessionId || activeTabId.value;
+      const tab = termTabs.value.find((t) => t.id === targetId);
+      if (tab) {
+        tab.started = false;
+      }
+      appendOutputTo(
+        targetId,
+        `\n[Process exited with code ${payload.code ?? 0}]\n`,
+      );
+    });
+  }
+}
+
+async function initDesktopShell(tab: TerminalTab) {
   if (!isDesktop || !bridge?.terminalStart) {
-    if (!outputText.value) {
-      appendOutput(
+    if (!tab.outputText) {
+      appendOutputTo(
+        tab.id,
         'Api-Open Web Terminal (type "help" for built-in commands).\nFull OS PowerShell/Bash shell is available in Api-Open Desktop (Electron).\n\n',
       );
     }
     return;
   }
 
-  if (!cleanupData && bridge.onTerminalData) {
-    cleanupData = bridge.onTerminalData((payload) => {
-      appendOutput(payload.text);
-    });
-  }
-  if (!cleanupExit && bridge.onTerminalExit) {
-    cleanupExit = bridge.onTerminalExit((payload) => {
-      shellStarted.value = false;
-      appendOutput(`\n[Process exited with code ${payload.code ?? 0}]\n`);
-    });
-  }
-
-  const res = await bridge.terminalStart();
+  attachListeners();
+  const res = await bridge.terminalStart({
+    sessionId: tab.id,
+    cwd: tab.cwd || undefined,
+  });
   if (res.ok) {
-    shellLabel.value = `${res.shell} (${res.cwd})`;
-    shellStarted.value = true;
-    appendOutput(`[${res.shell} session started in ${res.cwd}]\n`);
+    tab.shellLabel = `${res.shell}`;
+    tab.cwd = res.cwd;
+    tab.started = true;
+    appendOutputTo(tab.id, `[${res.shell}] ${res.cwd}\n`);
   }
 }
 
 watch(
   () => props.visible,
-  async (vis) => {
-    if (vis) {
-      if (!shellStarted.value) {
-        await initDesktopShell();
+  async (val) => {
+    if (val) {
+      if (!activeTab.value.started) {
+        await initDesktopShell(activeTab.value);
       }
-      nextTick(() => inputRef.value?.focus());
+      await nextTick();
+      inputRef.value?.focus();
     }
   },
 );
 
-async function restartShell() {
-  outputText.value = '';
-  if (isDesktop && bridge?.terminalKill) {
-    await bridge.terminalKill();
-  }
-  shellStarted.value = false;
-  await initDesktopShell();
-  nextTick(() => inputRef.value?.focus());
+async function addTerminalTab() {
+  const tab = createTabState(activeTab.value?.cwd || '');
+  termTabs.value.push(tab);
+  activeTabId.value = tab.id;
+  await initDesktopShell(tab);
+  await nextTick();
+  inputRef.value?.focus();
 }
 
-async function runBuiltInWebCommand(cmd: string) {
-  const trimmed = cmd.trim();
-  appendOutput(`$ ${trimmed}\n`);
-  if (!trimmed) return;
+async function closeTerminalTab(tabId: string) {
+  if (termTabs.value.length <= 1) return;
+  if (isDesktop && bridge?.terminalKill) {
+    await bridge.terminalKill({ sessionId: tabId });
+  }
+  const idx = termTabs.value.findIndex((t) => t.id === tabId);
+  termTabs.value = termTabs.value.filter((t) => t.id !== tabId);
+  if (activeTabId.value === tabId) {
+    const next = termTabs.value[Math.max(0, idx - 1)] || termTabs.value[0];
+    activeTabId.value = next.id;
+  }
+}
 
-  if (trimmed === 'clear' || trimmed === 'cls') {
-    outputText.value = '';
+async function restartShell() {
+  const tab = activeTab.value;
+  if (!tab) return;
+  tab.outputText = '';
+  tab.started = false;
+  if (isDesktop && bridge?.terminalKill) {
+    await bridge.terminalKill({ sessionId: tab.id });
+  }
+  await initDesktopShell(tab);
+  inputRef.value?.focus();
+}
+
+async function pickWorkingDirectory() {
+  if (!bridge?.selectFolder) return;
+  const tab = activeTab.value;
+  if (!tab) return;
+  const res = await bridge.selectFolder({
+    title: 'Select Terminal Working Directory',
+    defaultPath: tab.cwd || undefined,
+  });
+  if (res.canceled || !res.path) return;
+  tab.cwd = res.path;
+  await restartShell();
+}
+
+async function runBuiltInWebCommand(raw: string) {
+  const tab = activeTab.value;
+  if (!tab) return;
+  appendOutputTo(tab.id, `$ ${raw}\n`);
+  const parts = raw.trim().split(/\s+/);
+  const cmd = (parts[0] || '').toLowerCase();
+  const arg = parts.slice(1).join(' ');
+
+  if (cmd === 'clear' || cmd === 'cls') {
+    tab.outputText = '';
     return;
   }
-  if (trimmed === 'help') {
-    appendOutput(
-      'Built-in Web commands:\n  help            Show available commands\n  clear / cls     Clear terminal output\n  env             Show active environment variables\n  date            Show current timestamp\n  curl <url>      Perform quick GET request\n',
+  if (cmd === 'help') {
+    appendOutputTo(
+      tab.id,
+      [
+        'Built-in Web Terminal commands:',
+        '  help             Show this help message',
+        '  clear / cls      Clear terminal output',
+        '  env              List active environment variables',
+        '  date             Show current local date/time',
+        '  curl <url>       Fetch a GET URL using browser fetch',
+        '  (Desktop app runs real PowerShell/Bash commands with ANSI colors)',
+        '',
+      ].join('\n'),
     );
     return;
   }
-  if (trimmed === 'date') {
-    appendOutput(`${new Date().toString()}\n`);
+  if (cmd === 'date') {
+    appendOutputTo(tab.id, `${new Date().toString()}\n`);
     return;
   }
-  if (trimmed === 'env') {
-    const vars = {
-      ...ws.activeVariablesMap,
-      ...tabsStore.runtimeEnvOverrides,
-    };
-    const keys = Object.keys(vars);
-    if (!keys.length) {
-      appendOutput('(No active environment variables)\n');
-    } else {
-      appendOutput(keys.map((k) => `${k}=${vars[k]}`).join('\n') + '\n');
+  if (cmd === 'env') {
+    const activeEnv = ws.environments.find(
+      (e) => e.id === ws.activeEnvId,
+    );
+    if (!activeEnv) {
+      appendOutputTo(tab.id, 'No active environment selected.\n');
+      return;
+    }
+    const vars = activeEnv.variables || [];
+    appendOutputTo(tab.id, `Environment: ${activeEnv.name}\n`);
+    for (const v of vars) {
+      appendOutputTo(tab.id, `  ${v.key}=${v.value}\n`);
     }
     return;
   }
-  if (trimmed.startsWith('curl ')) {
-    const target = trimmed.slice(5).trim();
+  if (cmd === 'curl' && arg) {
     try {
-      const res = await fetch(target);
+      const res = await fetch(arg);
       const body = await res.text();
-      appendOutput(`HTTP ${res.status} ${res.statusText}\n${body.slice(0, 4000)}\n`);
+      appendOutputTo(
+        tab.id,
+        `HTTP ${res.status} ${res.statusText}\n${body.slice(0, 2000)}\n`,
+      );
     } catch (err) {
-      appendOutput(`Error: ${err instanceof Error ? err.message : 'Request failed'}\n`);
+      appendOutputTo(
+        tab.id,
+        `Error: ${err instanceof Error ? err.message : 'Request failed'}\n`,
+      );
     }
     return;
   }
-
-  appendOutput(
-    `Unknown web command "${trimmed}". Full shell commands require Api-Open Desktop (Electron).\n`,
+  appendOutputTo(
+    tab.id,
+    `Command "${cmd}" is not available in Web mode. Use Api-Open Desktop for local OS shell commands.\n`,
   );
 }
 
 async function submitCommand() {
   const raw = commandInput.value;
-  if (!raw.trim() && !isDesktop) return;
+  if (!raw.trim()) return;
+  const tab = activeTab.value;
+  if (!tab) return;
 
-  if (raw.trim()) {
-    commandHistory.value = [
-      raw,
-      ...commandHistory.value.filter((c) => c !== raw),
-    ].slice(0, 50);
-    historyIndex.value = -1;
+  const updatedHistory = [
+    raw,
+    ...commandHistory.value.filter((h) => h !== raw),
+  ].slice(0, 100);
+  commandHistory.value = updatedHistory;
+  try {
+    localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(updatedHistory));
+  } catch {
+    // ignore quota errors
   }
-
+  historyIndex.value = -1;
   commandInput.value = '';
 
   if (isDesktop && bridge?.terminalWrite) {
-    if (!shellStarted.value) {
-      await initDesktopShell();
+    if (!tab.started) {
+      await initDesktopShell(tab);
     }
-    appendOutput(`> ${raw}\n`);
-    await bridge.terminalWrite(`${raw}\n`);
+    appendOutputTo(tab.id, `> ${raw}\n`);
+    await bridge.terminalWrite({ sessionId: tab.id, input: `${raw}\n` });
     return;
   }
 
@@ -209,10 +423,14 @@ function handleInputKeydown(e: KeyboardEvent) {
     }
   } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'l') {
     e.preventDefault();
-    outputText.value = '';
-  } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && !window.getSelection()?.toString()) {
-    if (isDesktop && bridge?.terminalWrite) {
-      bridge.terminalWrite('\x03');
+    if (activeTab.value) activeTab.value.outputText = '';
+  } else if (
+    (e.ctrlKey || e.metaKey) &&
+    e.key.toLowerCase() === 'c' &&
+    !window.getSelection()?.toString()
+  ) {
+    if (isDesktop && bridge?.terminalWrite && activeTab.value) {
+      bridge.terminalWrite({ sessionId: activeTab.value.id, input: '\x03' });
     }
   }
 }
@@ -271,12 +489,62 @@ onUnmounted(() => {
         @mousedown="startResize"
       />
       <div class="term-header-row">
-        <div style="display: flex; align-items: center; gap: 10px">
+        <div class="term-header-left">
           <span class="term-title">&gt;_ Terminal</span>
-          <el-tag size="small" effect="plain">{{ shellLabel }}</el-tag>
+          <el-tag size="small" effect="plain">{{ activeTab?.shellLabel }}</el-tag>
+          <span
+            v-if="activeTab?.cwd"
+            class="term-cwd"
+            :title="activeTab.cwd"
+          >
+            {{ activeTab.cwd }}
+          </span>
+          <div class="term-tabs">
+            <button
+              v-for="t in termTabs"
+              :key="t.id"
+              type="button"
+              class="term-tab-pill"
+              :class="{ active: t.id === activeTabId }"
+              @click="activeTabId = t.id"
+            >
+              <span>{{ t.title }}</span>
+              <el-icon
+                v-if="termTabs.length > 1"
+                class="term-tab-close"
+                @click.stop="closeTerminalTab(t.id)"
+              >
+                <Close />
+              </el-icon>
+            </button>
+            <button
+              type="button"
+              class="term-tab-add"
+              title="New Terminal Tab"
+              @click="addTerminalTab"
+            >
+              <el-icon><Plus /></el-icon>
+            </button>
+          </div>
         </div>
         <div style="display: flex; align-items: center; gap: 6px">
-          <el-button size="small" plain @click="outputText = ''">Clear</el-button>
+          <el-button
+            v-if="isDesktop"
+            size="small"
+            plain
+            title="Select Working Directory"
+            @click="pickWorkingDirectory"
+          >
+            <el-icon style="margin-right: 4px"><FolderOpened /></el-icon>
+            Folder
+          </el-button>
+          <el-button
+            size="small"
+            plain
+            @click="if (activeTab) activeTab.outputText = '';"
+          >
+            Clear
+          </el-button>
           <el-button size="small" plain @click="restartShell">Restart</el-button>
           <el-button
             size="small"
@@ -291,7 +559,15 @@ onUnmounted(() => {
     </template>
 
     <div class="term-body" @click="inputRef?.focus()">
-      <pre ref="outputPreRef" class="term-output">{{ outputText }}</pre>
+      <pre ref="outputPreRef" class="term-output"><span
+        v-for="(seg, idx) in renderedSegments"
+        :key="idx"
+        :style="{
+          color: seg.color || undefined,
+          fontWeight: seg.bold ? '700' : undefined,
+          opacity: seg.dim ? 0.72 : undefined,
+        }"
+      >{{ seg.text }}</span></pre>
       <form class="term-input-row" @submit.prevent="submitCommand">
         <span class="term-prompt">{{ isDesktop ? 'PS>' : '$' }}</span>
         <input
@@ -332,11 +608,75 @@ onUnmounted(() => {
   justify-content: space-between;
   gap: 10px;
   width: 100%;
+  flex-wrap: wrap;
+}
+.term-header-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
 }
 .term-title {
   font-weight: 700;
   font-size: 13.5px;
   font-family: Consolas, Monaco, monospace;
+}
+.term-cwd {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: var(--el-text-color-secondary);
+  font-family: Consolas, Monaco, monospace;
+}
+.term-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 4px;
+}
+.term-tab-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  font-size: 11.5px;
+  border-radius: 5px;
+  border: 1px solid var(--ao-border);
+  background: transparent;
+  color: var(--el-text-color-regular);
+  cursor: pointer;
+}
+.term-tab-pill.active {
+  background: var(--el-color-primary-light-9);
+  border-color: var(--el-color-primary);
+  color: var(--el-color-primary);
+  font-weight: 600;
+}
+.term-tab-close {
+  font-size: 11px;
+  opacity: 0.7;
+}
+.term-tab-close:hover {
+  opacity: 1;
+}
+.term-tab-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  border: 1px dashed var(--ao-border);
+  background: transparent;
+  color: var(--el-text-color-secondary);
+  cursor: pointer;
+}
+.term-tab-add:hover {
+  border-color: var(--el-color-primary);
+  color: var(--el-color-primary);
 }
 .term-body {
   display: flex;

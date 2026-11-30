@@ -1,33 +1,34 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import type { HttpMethod } from '@api-open/shared';
 import { FolderChecked, House, Key, Promotion } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
 import { workspaceApi } from './api/workspace';
 import AuthDialogs from './components/AuthDialogs.vue';
-import AdminBackpanel from './components/AdminBackpanel.vue';
-import CollectionRunnerDialog from './components/CollectionRunnerDialog.vue';
 import ConsoleDrawer from './components/ConsoleDrawer.vue';
-import TerminalDrawer from './components/TerminalDrawer.vue';
-import CookiesDialog from './components/CookiesDialog.vue';
-import EnvironmentDialog from './components/EnvironmentDialog.vue';
-import RealtimePanel from './components/RealtimePanel.vue';
 import RequestEditorPane from './components/RequestEditorPane.vue';
 import ResponseViewerPane from './components/ResponseViewerPane.vue';
-import SettingsDialog from './components/SettingsDialog.vue';
 import StatusFooter from './components/StatusFooter.vue';
-import SupportDialog from './components/SupportDialog.vue';
-import TeamWorkspaceDialog from './components/TeamWorkspaceDialog.vue';
 import TopHeaderBar from './components/TopHeaderBar.vue';
-import VariablesDrawer from './components/VariablesDrawer.vue';
 import WorkspaceModals from './components/WorkspaceModals.vue';
-import Base64ImageDialog from './components/modals/Base64ImageDialog.vue';
 import WorkspaceOverviewPane from './components/WorkspaceOverviewPane.vue';
 import WorkspaceSidebar from './components/WorkspaceSidebar.vue';
-import DevToolboxDialog from './components/modals/DevToolboxDialog.vue';
-import PluginMarketplaceDialog from './components/modals/PluginMarketplaceDialog.vue';
-import TrashDialog from './components/modals/TrashDialog.vue';
-import WebhookBinDialog from './components/modals/WebhookBinDialog.vue';
+
+const AdminBackpanel = defineAsyncComponent(() => import('./components/AdminBackpanel.vue'));
+const CollectionRunnerDialog = defineAsyncComponent(() => import('./components/CollectionRunnerDialog.vue'));
+const TerminalDrawer = defineAsyncComponent(() => import('./components/TerminalDrawer.vue'));
+const CookiesDialog = defineAsyncComponent(() => import('./components/CookiesDialog.vue'));
+const EnvironmentDialog = defineAsyncComponent(() => import('./components/EnvironmentDialog.vue'));
+const RealtimePanel = defineAsyncComponent(() => import('./components/RealtimePanel.vue'));
+const SettingsDialog = defineAsyncComponent(() => import('./components/SettingsDialog.vue'));
+const SupportDialog = defineAsyncComponent(() => import('./components/SupportDialog.vue'));
+const TeamWorkspaceDialog = defineAsyncComponent(() => import('./components/TeamWorkspaceDialog.vue'));
+const VariablesDrawer = defineAsyncComponent(() => import('./components/VariablesDrawer.vue'));
+const Base64ImageDialog = defineAsyncComponent(() => import('./components/modals/Base64ImageDialog.vue'));
+const DevToolboxDialog = defineAsyncComponent(() => import('./components/modals/DevToolboxDialog.vue'));
+const PluginMarketplaceDialog = defineAsyncComponent(() => import('./components/modals/PluginMarketplaceDialog.vue'));
+const TrashDialog = defineAsyncComponent(() => import('./components/modals/TrashDialog.vue'));
+const WebhookBinDialog = defineAsyncComponent(() => import('./components/modals/WebhookBinDialog.vue'));
 import { toggleCommentOnSelection } from './utils/editorComments';
 import {
   downloadBlobFile,
