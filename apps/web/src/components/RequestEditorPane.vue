@@ -33,6 +33,24 @@ const emit = defineEmits<{
 }>();
 
 const store = useTabsStore();
+
+const authEnvVarKeys = computed(() => {
+  const keys = Object.keys(props.effectiveVariablesMap || {});
+  const priority = (k: string) =>
+    /^(token|access_?token|jwt|auth_?token|bearer)$/i.test(k) ? 0 : 1;
+  return keys.sort((a, b) => priority(a) - priority(b) || a.localeCompare(b));
+});
+
+function getAuthVarStatus(raw?: string) {
+  const m = /\{\{\s*([a-zA-Z0-9_.-]+)\s*\}\}/.exec(raw || '');
+  if (!m) return null;
+  const varName = m[1];
+  const resolved = props.effectiveVariablesMap?.[varName];
+  return {
+    varName,
+    hasValue: Boolean(resolved && resolved.length > 0),
+  };
+}
 const ws = useWorkspaceStore();
 
 const tab = computed(() => store.activeTab);
@@ -465,9 +483,42 @@ async function handleAiGenerateTests() {
             <el-form-item label="Token">
               <el-input
                 v-model="tab.auth.token"
-                placeholder="Bearer token"
+                placeholder="Bearer token or {{token}}"
                 show-password
               />
+              <div
+                v-if="getAuthVarStatus(tab.auth.token)"
+                style="margin-top: 5px; font-size: 11.5px"
+              >
+                <span
+                  v-if="getAuthVarStatus(tab.auth.token)?.hasValue"
+                  style="color: #10b981"
+                >
+                  ✓ Connected to <code>{{ `\{\{${getAuthVarStatus(tab.auth.token)?.varName}\}\}` }}</code> from Environment
+                </span>
+                <span v-else style="color: #f59e0b">
+                  ⚠ <code>{{ `\{\{${getAuthVarStatus(tab.auth.token)?.varName}\}\}` }}</code> is not set in Environment yet
+                </span>
+              </div>
+              <div
+                v-if="authEnvVarKeys.length"
+                style="display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin-top: 6px"
+              >
+                <span style="font-size: 11px; color: var(--ao-text-muted)">
+                  Use Env:
+                </span>
+                <el-button
+                  v-for="k in authEnvVarKeys.slice(0, 8)"
+                  :key="k"
+                  size="small"
+                  plain
+                  type="primary"
+                  style="height: 22px; padding: 0 7px; font-size: 11px; margin-left: 0"
+                  @click="tab.auth.token = `{{${k}}}`"
+                >
+                  {{ `\{\{${k}\}\}` }}
+                </el-button>
+              </div>
             </el-form-item>
           </template>
 

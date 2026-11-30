@@ -604,6 +604,80 @@ export const useTabsStore = defineStore('tabs', () => {
     }
   }
 
+  function extractJsonPath(data: unknown, dotPath: string): unknown {
+    if (!data || typeof data !== 'object' || !dotPath.trim()) return undefined;
+    const clean = dotPath.trim().replace(/^\$\.?/, '');
+    const parts = clean.split('.').filter(Boolean);
+    let cur: unknown = data;
+    for (const part of parts) {
+      if (cur == null || typeof cur !== 'object') return undefined;
+      cur = (cur as Record<string, unknown>)[part];
+    }
+    return cur;
+  }
+
+  function applyEnvUpdates(updates: Record<string, string>) {
+    const entries = Object.entries(updates).filter(([k]) => k.trim().length > 0);
+    if (!entries.length) return;
+
+    runtimeEnvOverrides.value = {
+      ...runtimeEnvOverrides.value,
+      ...Object.fromEntries(entries),
+    };
+
+    const ws = useWorkspaceStore();
+    const consoleStore = useConsoleStore();
+    const targetEnv =
+      ws.environments.find((e) => e.id === ws.activeEnvId) ??
+      ws.environments.find((e) => !e.isGlobal);
+
+    if (targetEnv) {
+      const nextVars = [...(targetEnv.variables ?? [])];
+      for (const [k, v] of entries) {
+        const cleanKey = k.trim();
+        const idx = nextVars.findIndex(
+          (item) => item.key.trim() === cleanKey,
+        );
+        if (idx >= 0) {
+          nextVars[idx] = { ...nextVars[idx], value: v, enabled: true };
+        } else {
+          nextVars.push({
+            id: uid(),
+            key: cleanKey,
+            value: v,
+            isSecret: /token|secret|key|password|jwt/i.test(cleanKey),
+            enabled: true,
+          });
+        }
+      }
+      targetEnv.variables = nextVars;
+      if (ws.isAuthenticated) {
+        ws.updateEnvironment(targetEnv.id, { variables: nextVars }).catch(
+          () => undefined,
+        );
+      }
+    } else {
+      for (const [k, v] of entries) {
+        const cleanKey = k.trim();
+        const existing = consoleStore.localVault.find(
+          (item) => item.key.trim() === cleanKey,
+        );
+        if (existing) {
+          existing.value = v;
+          existing.enabled = true;
+        } else {
+          consoleStore.localVault.push({
+            id: uid(),
+            key: cleanKey,
+            value: v,
+            isSecret: /token|secret|key|password|jwt/i.test(cleanKey),
+            enabled: true,
+          });
+        }
+      }
+    }
+  }
+
   async function sendActiveRequest() {
     const tab = activeTab.value;
     if (!tab || !tab.url.trim()) return;
@@ -639,10 +713,7 @@ export const useTabsStore = defineStore('tabs', () => {
         env: envSnapshot,
       });
       if (Object.keys(preResult.envUpdates).length) {
-        runtimeEnvOverrides.value = {
-          ...runtimeEnvOverrides.value,
-          ...preResult.envUpdates,
-        };
+        applyEnvUpdates(preResult.envUpdates);
         envSnapshot = { ...envSnapshot, ...preResult.envUpdates };
       }
       tab.scriptLogs.push(...preResult.logs);
@@ -741,10 +812,7 @@ export const useTabsStore = defineStore('tabs', () => {
           },
         });
         if (Object.keys(testOut.envUpdates).length) {
-          runtimeEnvOverrides.value = {
-            ...runtimeEnvOverrides.value,
-            ...testOut.envUpdates,
-          };
+          applyEnvUpdates(testOut.envUpdates);
         }
         tab.testResults = testOut.tests;
         tab.scriptLogs.push(...testOut.logs);
@@ -760,6 +828,25 @@ export const useTabsStore = defineStore('tabs', () => {
             type: 'error',
             message: tab.scriptError,
           });
+        }
+      }
+
+      const settingsObj = tab.settings as Record<string, unknown>;
+      const extractPath = String(settingsObj.autoExtractTokenPath || '').trim();
+      const extractKey = String(settingsObj.autoExtractEnvKey || '').trim();
+      if (extractPath && extractKey && !res.isBase64) {
+        try {
+          const parsedBody = JSON.parse(res.body);
+          const val = extractJsonPath(parsedBody, extractPath);
+          if (val !== undefined && val !== null && String(val).length > 0) {
+            applyEnvUpdates({ [extractKey]: String(val) });
+            consoleStore.addLog({
+              type: 'script',
+              message: `[Auto-Token] Updated {{${extractKey}}} from ${extractPath}`,
+            });
+          }
+        } catch {
+          // ignore non-JSON responses
         }
       }
 
@@ -817,6 +904,7 @@ export const useTabsStore = defineStore('tabs', () => {
     activeTab,
     history,
     runtimeEnvOverrides,
+    applyEnvUpdates,
     addTab,
     openSavedRequest,
     closeTab,

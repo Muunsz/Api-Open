@@ -16,6 +16,7 @@ import {
   MoreFilled,
   Plus,
   Refresh,
+  Search,
   Share,
   Upload,
   VideoPlay,
@@ -81,6 +82,20 @@ const sidebarTab = ref<'collections' | 'history'>('collections');
 const lastHistoryWsId = ref('');
 const collectionTreeRef = ref<InstanceType<typeof ElTree> | null>(null);
 const expandedTreeKeys = ref<string[]>([]);
+const treeSearchQuery = ref('');
+
+function filterTreeNode(value: string, data: CollectionTreeNode): boolean {
+  const q = (value || '').trim().toLowerCase();
+  if (!q) return true;
+  if (data.label.toLowerCase().includes(q)) return true;
+  if (data.request?.url && data.request.url.toLowerCase().includes(q)) return true;
+  if (data.request?.method && data.request.method.toLowerCase().includes(q)) return true;
+  return false;
+}
+
+watch(treeSearchQuery, (val) => {
+  collectionTreeRef.value?.filter(val);
+});
 
 const activeTreeNodeKey = computed<string | null>(() => {
   const reqId = store.activeTab?.savedRequestId;
@@ -592,11 +607,16 @@ defineExpose({
     <el-tabs v-model="sidebarTab" stretch>
       <el-tab-pane v-loading="ws.isBusy" label="Collections" name="collections">
         <template v-if="ws.isAuthenticated">
-          <div class="sidebar-toolbar">
-            <el-text size="small" type="info" style="font-weight: 600">
-              Collections
-            </el-text>
-            <div style="display: flex; gap: 6px; align-items: center">
+          <div class="sidebar-toolbar" style="gap: 8px">
+            <el-input
+              v-model="treeSearchQuery"
+              size="small"
+              :prefix-icon="Search"
+              placeholder="Search collections..."
+              clearable
+              style="flex: 1; min-width: 0"
+            />
+            <div style="display: flex; gap: 6px; align-items: center; flex-shrink: 0">
               <el-dropdown trigger="click">
                 <el-button
                   size="small"
@@ -749,6 +769,7 @@ defineExpose({
               :data="ws.collectionTree"
               node-key="id"
               highlight-current
+              :filter-node-method="filterTreeNode"
               :draggable="ws.canEdit"
               :allow-drop="allowTreeDrop"
               @node-click="handleTreeNodeClick"

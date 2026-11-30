@@ -277,6 +277,104 @@ async function handleSaveExample() {
   }
 }
 
+const detectedResponseToken = computed<{ path: string; value: string } | null>(() => {
+  const obj = parsedJsonBody.value;
+  if (!obj || typeof obj !== 'object') return null;
+  const candidatePaths = [
+    'token',
+    'access_token',
+    'accessToken',
+    'jwt',
+    'id_token',
+    'data.token',
+    'data.access_token',
+    'data.accessToken',
+    'result.token',
+    'result.access_token',
+  ];
+  for (const p of candidatePaths) {
+    const parts = p.split('.');
+    let cur: unknown = obj;
+    for (const part of parts) {
+      if (cur == null || typeof cur !== 'object') {
+        cur = undefined;
+        break;
+      }
+      cur = (cur as Record<string, unknown>)[part];
+    }
+    if (typeof cur === 'string' && cur.trim().length >= 8) {
+      return { path: p, value: cur.trim() };
+    }
+  }
+  return null;
+});
+
+const tokenEnvKeyName = ref('token');
+
+const autoSaveTokenEnabled = computed({
+  get: () => {
+    const s = tab.value?.settings as Record<string, unknown> | undefined;
+    return Boolean(s?.autoExtractTokenPath && s?.autoExtractEnvKey);
+  },
+  set: (val: boolean) => {
+    if (!tab.value) return;
+    const s = tab.value.settings as Record<string, unknown>;
+    if (val && detectedResponseToken.value) {
+      s.autoExtractTokenPath = detectedResponseToken.value.path;
+      s.autoExtractEnvKey = tokenEnvKeyName.value.trim() || 'token';
+      store.applyEnvUpdates({
+        [String(s.autoExtractEnvKey)]: detectedResponseToken.value.value,
+      });
+      ElMessage.success(
+        `Auto-save active: ${s.autoExtractTokenPath} → {{${s.autoExtractEnvKey}}}`,
+      );
+    } else {
+      delete s.autoExtractTokenPath;
+      delete s.autoExtractEnvKey;
+    }
+  },
+});
+
+function saveDetectedTokenOnce() {
+  if (!detectedResponseToken.value) return;
+  const key = tokenEnvKeyName.value.trim() || 'token';
+  store.applyEnvUpdates({ [key]: detectedResponseToken.value.value });
+  ElMessage.success(`Saved ${detectedResponseToken.value.path} to {{${key}}}`);
+}
+
+function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+const responseLines = computed(() => {
+  const text = formattedBody.value || '';
+  return text.split('\n');
+});
+
+const highlightedResponseHtml = computed(() => {
+  const text = formattedBody.value || '';
+  if (!text) return '';
+  const escaped = escapeHtml(text);
+  if (parsedJsonBody.value !== undefined || responseViewMode.value === 'pretty') {
+    return escaped.replace(
+      /("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+-]?\d+)?)/g,
+      (match) => {
+        if (/^"/.test(match)) {
+          if (/:$/.test(match)) return `<span class="hl-key">${match}</span>`;
+          return `<span class="hl-str">${match}</span>`;
+        }
+        if (/true|false/.test(match)) return `<span class="hl-bool">${match}</span>`;
+        if (/null/.test(match)) return `<span class="hl-null">${match}</span>`;
+        return `<span class="hl-num">${match}</span>`;
+      },
+    );
+  }
+  return escaped;
+});
+
 const responseHeadersList = computed<ResponseHeaderItem[]>(() => {
   const headers = tab.value?.response?.headers ?? {};
   return Object.entries(headers).map(([key, value]) => ({ key, value }));
@@ -460,6 +558,26 @@ const responseSectionClasses = computed(() => [
               Base64 → Image
             </el-button>
           </div>
+          <div
+            v-if="!tab.response.isBase64 && detectedResponseToken"
+            class="token-extract-bar"
+          >
+            <span class="token-extract-label">
+              Token detected (<code>{{ detectedResponseToken.path }}</code>)
+            </span>
+            <el-input
+              v-model="tokenEnvKeyName"
+              size="small"
+              placeholder="Env key"
+              style="width: 110px"
+            />
+            <el-button size="small" type="success" plain @click="saveDetectedTokenOnce">
+              Save to {{ `\{\{${tokenEnvKeyName || 'token'}\}\}` }}
+            </el-button>
+            <el-checkbox v-model="autoSaveTokenEnabled" size="small">
+              Auto-update on Send
+            </el-checkbox>
+          </div>
           <img
             v-if="isImageResponse"
             :src="imageDataUrl"
@@ -491,16 +609,26 @@ const responseSectionClasses = computed(() => [
           />
           <div
             v-else-if="responseViewMode === 'tree' && parsedJsonBody !== undefined"
-            class="response-pre"
+            class="response-tree-shell"
           >
             <JsonTreeNode :value="parsedJsonBody" />
           </div>
-          <pre
+          <div
             v-else
-            class="response-pre"
+            class="response-code-shell"
             :class="{ 'no-wrap': !wordWrap }"
-            >{{ formattedBody }}</pre
           >
+            <div class="response-gutter" aria-hidden="true">
+              <div v-for="n in responseLines.length" :key="n" class="response-line-num">
+                {{ n }}
+              </div>
+            </div>
+            <pre
+              class="response-code-pre"
+              :class="{ 'no-wrap': !wordWrap }"
+              v-html="highlightedResponseHtml"
+            />
+          </div>
         </template>
         <el-empty
           v-else
@@ -509,7 +637,7 @@ const responseSectionClasses = computed(() => [
         >
           <template #image>
             <img
-              src="/API-OPEN-LOGO.png"
+              :src="'./API-OPEN-LOGO.png'"
               alt="Api-Open"
               style="width: 56px; opacity: 0.75"
             />
@@ -875,12 +1003,98 @@ const responseSectionClasses = computed(() => [
   align-items: center;
   margin-bottom: 6px;
 }
-.response-pre {
+.response-tree-shell {
   background: var(--ao-code-bg);
-  border: 1px solid var(--ao-border);
+  border: none;
+  border-radius: 8px;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.14), inset 0 0 0 1px rgba(148, 163, 184, 0.08);
+  padding: 8px 10px;
+  flex: 1;
+  min-height: 120px;
+  overflow: auto;
+  font-family: Consolas, Monaco, 'Courier New', monospace;
+  font-size: 12.5px;
+}
+.response-code-shell {
+  display: flex;
+  flex: 1;
+  min-height: 140px;
+  overflow: auto;
+  background: var(--ao-code-bg);
+  border: none;
+  border-radius: 8px;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.14), inset 0 0 0 1px rgba(148, 163, 184, 0.08);
+  font-family: Consolas, Monaco, 'Courier New', monospace;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.response-gutter {
+  flex-shrink: 0;
+  min-width: 42px;
+  padding: 6px 10px 6px 4px;
+  text-align: right;
+  color: var(--ao-text-muted);
+  opacity: 0.55;
+  user-select: none;
+  border-right: 1px solid var(--ao-border);
+}
+.response-line-num {
+  height: 19.375px;
+}
+.response-code-pre {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 6px 12px;
+  background: transparent;
+  border: none;
   color: var(--ao-text);
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+}
+.response-code-pre.no-wrap {
+  white-space: pre;
+  word-break: normal;
+}
+.response-code-pre :deep(.hl-key) {
+  color: #60a5fa;
+}
+.response-code-pre :deep(.hl-str) {
+  color: #34d399;
+}
+.response-code-pre :deep(.hl-num) {
+  color: #f59e0b;
+}
+.response-code-pre :deep(.hl-bool) {
+  color: #c084fc;
+}
+.response-code-pre :deep(.hl-null) {
+  color: #94a3b8;
+}
+.token-extract-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 10px;
+  margin-bottom: 6px;
   border-radius: 6px;
-  padding: 10px 12px;
+  background: rgba(16, 185, 129, 0.08);
+  border: 1px solid rgba(16, 185, 129, 0.25);
+  font-size: 12px;
+}
+.token-extract-label {
+  color: var(--ao-text);
+}
+.response-pre {
+  background: transparent;
+  border: none;
+  color: var(--ao-text);
+  border-radius: 0;
+  padding: 6px 8px;
   flex: 1;
   min-height: 120px;
   font-family: Consolas, Monaco, 'Courier New', monospace;
