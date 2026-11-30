@@ -845,6 +845,92 @@ if (!app.requestSingleInstanceLock()) {
       }
     });
 
+    let terminalProc = null;
+
+    function startDesktopTerminal(sender, customCwd) {
+      if (terminalProc && !terminalProc.killed) {
+        try {
+          terminalProc.kill();
+        } catch {
+          // ignore
+        }
+        terminalProc = null;
+      }
+
+      const cwd =
+        customCwd && fs.existsSync(customCwd)
+          ? customCwd
+          : app.getPath('home');
+      const isWin = process.platform === 'win32';
+      const shellCmd = isWin
+        ? 'powershell.exe'
+        : process.env.SHELL || '/bin/bash';
+      const shellArgs = isWin
+        ? ['-NoLogo', '-NoExit', '-Command', '-']
+        : [];
+
+      terminalProc = spawn(shellCmd, shellArgs, {
+        cwd,
+        env: { ...process.env, TERM: 'xterm-256color' },
+        windowsHide: true,
+      });
+
+      terminalProc.stdout.on('data', (chunk) => {
+        if (!sender.isDestroyed()) {
+          sender.send('api-open:terminal-data', {
+            text: chunk.toString('utf8'),
+            stream: 'stdout',
+          });
+        }
+      });
+
+      terminalProc.stderr.on('data', (chunk) => {
+        if (!sender.isDestroyed()) {
+          sender.send('api-open:terminal-data', {
+            text: chunk.toString('utf8'),
+            stream: 'stderr',
+          });
+        }
+      });
+
+      terminalProc.on('exit', (code) => {
+        if (!sender.isDestroyed()) {
+          sender.send('api-open:terminal-exit', { code });
+        }
+        terminalProc = null;
+      });
+
+      return {
+        ok: true,
+        shell: isWin ? 'PowerShell' : path.basename(shellCmd),
+        cwd,
+      };
+    }
+
+    ipcMain.handle('api-open:terminal-start', async (event, options = {}) => {
+      return startDesktopTerminal(event.sender, options?.cwd);
+    });
+
+    ipcMain.handle('api-open:terminal-write', async (_event, input) => {
+      if (!terminalProc || terminalProc.killed || !terminalProc.stdin.writable) {
+        return { ok: false, error: 'Terminal session is not running' };
+      }
+      terminalProc.stdin.write(String(input ?? ''));
+      return { ok: true };
+    });
+
+    ipcMain.handle('api-open:terminal-kill', async () => {
+      if (terminalProc && !terminalProc.killed) {
+        try {
+          terminalProc.kill();
+        } catch {
+          // ignore
+        }
+        terminalProc = null;
+      }
+      return { ok: true };
+    });
+
     createWindow();
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();

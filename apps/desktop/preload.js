@@ -29,4 +29,17 @@ contextBridge.exposeInMainWorld('apiOpenDesktop', {
     ipcRenderer.on('api-open:deep-link', handler);
     return () => ipcRenderer.removeListener('api-open:deep-link', handler);
   },
+  terminalStart: (options) => ipcRenderer.invoke('api-open:terminal-start', options),
+  terminalWrite: (input) => ipcRenderer.invoke('api-open:terminal-write', input),
+  terminalKill: () => ipcRenderer.invoke('api-open:terminal-kill'),
+  onTerminalData: (callback) => {
+    const handler = (_event, payload) => callback(payload);
+    ipcRenderer.on('api-open:terminal-data', handler);
+    return () => ipcRenderer.removeListener('api-open:terminal-data', handler);
+  },
+  onTerminalExit: (callback) => {
+    const handler = (_event, payload) => callback(payload);
+    ipcRenderer.on('api-open:terminal-exit', handler);
+    return () => ipcRenderer.removeListener('api-open:terminal-exit', handler);
+  },
 });

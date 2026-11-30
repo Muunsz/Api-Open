@@ -8,6 +8,7 @@ import AuthDialogs from './components/AuthDialogs.vue';
 import AdminBackpanel from './components/AdminBackpanel.vue';
 import CollectionRunnerDialog from './components/CollectionRunnerDialog.vue';
 import ConsoleDrawer from './components/ConsoleDrawer.vue';
+import TerminalDrawer from './components/TerminalDrawer.vue';
 import CookiesDialog from './components/CookiesDialog.vue';
 import EnvironmentDialog from './components/EnvironmentDialog.vue';
 import RealtimePanel from './components/RealtimePanel.vue';
@@ -123,6 +124,7 @@ const cookiesDialogVisible = ref(false);
 const variablesDrawerVisible = ref(false);
 const supportDialogVisible = ref(false);
 const consoleDrawerVisible = ref(false);
+const terminalDrawerVisible = ref(false);
 const footerBase64DialogVisible = ref(false);
 const downloadAppDialogVisible = ref(false);
 const collectionSettingsVisible = ref(false);
@@ -1411,6 +1413,7 @@ async function openEnvDialog(envId?: string) {
       @open-cookies="cookiesDialogVisible = true"
       @open-base64="footerBase64DialogVisible = true"
       @toggle-console="consoleDrawerVisible = !consoleDrawerVisible"
+      @toggle-terminal="terminalDrawerVisible = !terminalDrawerVisible"
       @open-support="supportDialogVisible = true"
       @open-shortcuts="shortcutsDialogVisible = true"
     />
@@ -1485,6 +1488,7 @@ async function openEnvDialog(envId?: string) {
     />
 
     <ConsoleDrawer v-model:visible="consoleDrawerVisible" />
+    <TerminalDrawer v-model:visible="terminalDrawerVisible" />
     <DevToolboxDialog v-model:visible="toolboxVisible" />
     <WebhookBinDialog v-model:visible="webhookBinVisible" />
     <TrashDialog v-model:visible="trashVisible" />

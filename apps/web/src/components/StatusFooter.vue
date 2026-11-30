@@ -10,6 +10,7 @@ defineEmits<{
   (e: 'open-cookies'): void;
   (e: 'open-base64'): void;
   (e: 'toggle-console'): void;
+  (e: 'toggle-terminal'): void;
   (e: 'open-support'): void;
   (e: 'open-shortcuts'): void;
 }>();
@@ -96,6 +97,15 @@ const isResponseHorizontal = computed(
             consoleStore.logs.length ? ` (${consoleStore.logs.length})` : ''
           }}
         </span>
+      </button>
+      <button
+        type="button"
+        class="footer-btn"
+        title="Toggle Terminal"
+        @click="$emit('toggle-terminal')"
+      >
+        <span style="font-family: Consolas, monospace; font-weight: 700">&gt;_</span>
+        <span>Terminal</span>
       </button>
       <span
         v-if="ws.isAuthenticated && ws.onlinePeers.length"
