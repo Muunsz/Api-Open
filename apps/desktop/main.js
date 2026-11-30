@@ -4,6 +4,7 @@ const {
   Menu,
   dialog,
   ipcMain,
+  safeStorage,
   shell,
 } = require('electron');
 const { execFile, spawn } = require('node:child_process');
@@ -979,6 +980,7 @@ if (!app.requestSingleInstanceLock()) {
       'commit',
       'pull',
       'push',
+      'diff',
       'log',
       'rev-parse',
       'remote',
@@ -998,7 +1000,13 @@ if (!app.requestSingleInstanceLock()) {
         execFile(
           'git',
           cleanArgs,
-          { cwd, windowsHide: true, maxBuffer: 2 * 1024 * 1024 },
+          {
+            cwd,
+            windowsHide: true,
+            timeout: 30_000,
+            maxBuffer: 2 * 1024 * 1024,
+            env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+          },
           (error, stdout, stderr) => {
             if (error) {
               resolve({
@@ -1057,6 +1065,111 @@ if (!app.requestSingleInstanceLock()) {
         return { ok: false, files: [], error: err instanceof Error ? err.message : 'Read failed' };
       }
     });
+
+    ipcMain.handle('api-open:encrypt-secret', async (_event, plainText) => {
+      const value = String(plainText ?? '');
+      if (safeStorage.isEncryptionAvailable()) {
+        const encrypted = safeStorage.encryptString(value);
+        return { ok: true, encrypted: encrypted.toString('base64'), mode: 'safeStorage' };
+      }
+      return { ok: true, encrypted: Buffer.from(value, 'utf8').toString('base64'), mode: 'plain-b64' };
+    });
+
+    ipcMain.handle('api-open:decrypt-secret', async (_event, payload) => {
+      try {
+        const buf = Buffer.from(String(payload?.encrypted ?? payload ?? ''), 'base64');
+        if (payload?.mode === 'safeStorage' && safeStorage.isEncryptionAvailable()) {
+          return { ok: true, plainText: safeStorage.decryptString(buf) };
+        }
+        return { ok: true, plainText: buf.toString('utf8') };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : 'Decrypt failed' };
+      }
+    });
+
+    let localMockServer = null;
+    let localMockPort = 4010;
+    let localMockEndpoints = [];
+
+    function matchMockPath(template, actual) {
+      const tParts = String(template || '/').split('/').filter(Boolean);
+      const aParts = String(actual || '/').split('/').filter(Boolean);
+      if (tParts.length !== aParts.length) return false;
+      return tParts.every((seg, idx) => {
+        if (seg.startsWith(':') || (seg.startsWith('{') && seg.endsWith('}'))) {
+          return Boolean(aParts[idx]);
+        }
+        return seg === aParts[idx];
+      });
+    }
+
+    ipcMain.handle('api-open:local-mock-start', async (_event, { port = 4010, endpoints = [] } = {}) => {
+      if (localMockServer) {
+        await new Promise((resolve) => localMockServer.close(() => resolve()));
+        localMockServer = null;
+      }
+      localMockPort = Number(port) || 4010;
+      localMockEndpoints = Array.isArray(endpoints) ? endpoints : [];
+
+      return new Promise((resolve) => {
+        const srv = http.createServer(async (req, res) => {
+          res.setHeader('Access-Control-Allow-Origin', '*');
+          res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+          res.setHeader('Access-Control-Allow-Headers', '*');
+          if (req.method === 'OPTIONS') {
+            res.writeHead(204);
+            res.end();
+            return;
+          }
+          const reqPath = (req.url || '/').split('?')[0];
+          const method = (req.method || 'GET').toUpperCase();
+          const match = localMockEndpoints.find(
+            (ep) => String(ep.method || 'GET').toUpperCase() === method && matchMockPath(ep.path, reqPath),
+          );
+          if (!match) {
+            res.writeHead(404, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ mockError: 'No matching local mock endpoint', method, path: reqPath }));
+            return;
+          }
+          const delayMs = Number(req.headers['x-mock-delay'] || 0);
+          if (delayMs > 0 && delayMs <= 10_000) {
+            await new Promise((r) => setTimeout(r, delayMs));
+          }
+          const status = Number(req.headers['x-mock-status'] || match.statusCode || 200);
+          const headers = { 'Content-Type': 'application/json', ...(match.headers || {}) };
+          res.writeHead(status, headers);
+          res.end(typeof match.body === 'string' ? match.body : JSON.stringify(match.body ?? {}));
+        });
+
+        srv.on('error', (err) => {
+          resolve({ ok: false, error: err.message });
+        });
+        srv.listen(localMockPort, '127.0.0.1', () => {
+          localMockServer = srv;
+          resolve({
+            ok: true,
+            port: localMockPort,
+            url: `http://127.0.0.1:${localMockPort}`,
+            endpointCount: localMockEndpoints.length,
+          });
+        });
+      });
+    });
+
+    ipcMain.handle('api-open:local-mock-stop', async () => {
+      if (localMockServer) {
+        await new Promise((resolve) => localMockServer.close(() => resolve()));
+        localMockServer = null;
+      }
+      return { ok: true };
+    });
+
+    ipcMain.handle('api-open:local-mock-status', async () => ({
+      running: Boolean(localMockServer),
+      port: localMockPort,
+      url: localMockServer ? `http://127.0.0.1:${localMockPort}` : null,
+      endpointCount: localMockEndpoints.length,
+    }));
 
     createWindow();
     app.on('activate', () => {

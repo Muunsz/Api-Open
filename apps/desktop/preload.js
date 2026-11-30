@@ -36,6 +36,11 @@ contextBridge.exposeInMainWorld('apiOpenDesktop', {
   gitExec: (payload) => ipcRenderer.invoke('api-open:git-exec', payload),
   gitSyncWrite: (payload) => ipcRenderer.invoke('api-open:git-sync-write', payload),
   gitSyncRead: (payload) => ipcRenderer.invoke('api-open:git-sync-read', payload),
+  encryptSecret: (plainText) => ipcRenderer.invoke('api-open:encrypt-secret', plainText),
+  decryptSecret: (payload) => ipcRenderer.invoke('api-open:decrypt-secret', payload),
+  localMockStart: (payload) => ipcRenderer.invoke('api-open:local-mock-start', payload),
+  localMockStop: () => ipcRenderer.invoke('api-open:local-mock-stop'),
+  localMockStatus: () => ipcRenderer.invoke('api-open:local-mock-status'),
   onTerminalData: (callback) => {
     const handler = (_event, payload) => callback(payload);
     ipcRenderer.on('api-open:terminal-data', handler);

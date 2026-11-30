@@ -27,6 +27,66 @@ const testingId = ref<string | null>(null);
 const previewStatus = ref<number | null>(null);
 const previewBody = ref('');
 
+interface LocalMockBridge {
+  isDesktop?: boolean;
+  localMockStart?: (payload: {
+    port?: number;
+    endpoints: Array<{
+      method: string;
+      path: string;
+      statusCode?: number;
+      body?: string;
+    }>;
+  }) => Promise<{ ok: boolean; url?: string; error?: string }>;
+  localMockStop?: () => Promise<{ ok: boolean }>;
+}
+
+const mockBridge = (window as unknown as { apiOpenDesktop?: LocalMockBridge })
+  .apiOpenDesktop;
+const hasLocalMock = computed(() =>
+  Boolean(mockBridge?.isDesktop && mockBridge?.localMockStart),
+);
+const localMockPort = ref(4010);
+const localMockUrl = ref('');
+const localMockBusy = ref(false);
+
+async function startOfflineLocalMock() {
+  if (!mockBridge?.localMockStart) return;
+  localMockBusy.value = true;
+  try {
+    const rawList = collectRequests(props.collection).map((req) => {
+      const firstExample = Array.isArray(req.examples) ? req.examples[0] : null;
+      return {
+        method: req.method,
+        path: normalizePath(req.url || '/'),
+        statusCode: firstExample?.statusCode || 200,
+        body:
+          firstExample?.body ||
+          JSON.stringify({ ok: true, mock: req.name, path: normalizePath(req.url || '/') }, null, 2),
+      };
+    });
+    const res = await mockBridge.localMockStart({
+      port: localMockPort.value,
+      endpoints: rawList,
+    });
+    if (res.ok && res.url) {
+      localMockUrl.value = res.url;
+      ElMessage.success(`Offline Mock Server running at ${res.url}`);
+    } else {
+      ElMessage.error(res.error || 'Failed to start local mock server');
+    }
+  } finally {
+    localMockBusy.value = false;
+  }
+}
+
+async function stopOfflineLocalMock() {
+  if (!mockBridge?.localMockStop) return;
+  await mockBridge.localMockStop();
+  localMockUrl.value = '';
+  ElMessage.info('Offline Mock Server stopped');
+}
+
 function findNodeById(
   nodes: CollectionTreeNode[],
   id: string,
@@ -143,6 +203,36 @@ async function testEndpoint(ep: { id: string; method: string; fullUrl: string })
         >
           Copy
         </el-button>
+      </div>
+
+      <div
+        v-if="hasLocalMock"
+        style="
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+          flex-wrap: wrap;
+          padding: 8px 12px;
+          border-radius: 8px;
+          border: 1px solid var(--ao-border);
+          background: var(--ao-surface-2);
+          font-size: 12px;
+        "
+      >
+        <div style="display: flex; align-items: center; gap: 8px">
+          <strong>Offline Local Mock (Desktop):</strong>
+          <el-input-number v-model="localMockPort" :min="1024" :max="65535" size="small" style="width: 110px" />
+          <code v-if="localMockUrl">{{ localMockUrl }}</code>
+        </div>
+        <div style="display: flex; gap: 6px">
+          <el-button size="small" type="primary" :loading="localMockBusy" @click="startOfflineLocalMock">
+            {{ localMockUrl ? 'Restart' : 'Start Local' }}
+          </el-button>
+          <el-button v-if="localMockUrl" size="small" plain @click="stopOfflineLocalMock">
+            Stop
+          </el-button>
+        </div>
       </div>
 
       <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center">

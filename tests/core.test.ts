@@ -52,3 +52,10 @@ test('breakingChangeDetector flags removed endpoints and auth changes', () => {
   assert.equal(changes.length, 1);
   assert.equal(changes[0].severity, 'breaking');
 });
+
+test('validateTargetUrl blocks localhost, metadata, and non-HTTP SSRF targets', async () => {
+  const { validateTargetUrl } = await import('../apps/api/src/common/ssrf.util.ts');
+  await assert.rejects(() => validateTargetUrl('http://127.0.0.1:3000/admin'));
+  await assert.rejects(() => validateTargetUrl('http://169.254.169.254/latest/meta-data/'));
+  await assert.rejects(() => validateTargetUrl('ftp://example.com/file'));
+});

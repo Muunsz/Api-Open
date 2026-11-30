@@ -507,6 +507,16 @@ function handleGlobalKeydown(e: KeyboardEvent) {
     return;
   }
 
+  if (mod && (e.key === '`' || e.code === 'Backquote')) {
+    e.preventDefault();
+    terminalDrawerVisible.value = !terminalDrawerVisible.value;
+    return;
+  }
+  if (mod && e.shiftKey && key === 'c' && !isTyping) {
+    e.preventDefault();
+    consoleDrawerVisible.value = !consoleDrawerVisible.value;
+    return;
+  }
   if (mod && key === 'k') {
     e.preventDefault();
     searchDialogVisible.value = true;

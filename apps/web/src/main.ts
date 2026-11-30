@@ -10,6 +10,7 @@ import './styles/theme.css';
 import './styles/workspace.css';
 import './styles/modals.css';
 import App from './App.vue';
+import { useConsoleStore } from './stores/console';
 
 const app = createApp(App);
 
@@ -17,8 +18,38 @@ for (const [key, component] of Object.entries(ElementPlusIconsVue)) {
   app.component(key, component);
 }
 
-app.use(createPinia());
+const pinia = createPinia();
+app.use(pinia);
 app.use(ElementPlus);
+
+app.config.errorHandler = (err, _instance, info) => {
+  const msg = err instanceof Error ? err.message : String(err);
+  try {
+    useConsoleStore(pinia).addLog({
+      type: 'error',
+      message: `[UI Error: ${info}] ${msg}`,
+    });
+  } catch {
+    // ignore
+  }
+  console.error('[Api-Open UI Error]', info, err);
+};
+
+window.addEventListener('unhandledrejection', (event) => {
+  const msg =
+    event.reason instanceof Error
+      ? event.reason.message
+      : String(event.reason ?? 'Unhandled promise rejection');
+  try {
+    useConsoleStore(pinia).addLog({
+      type: 'error',
+      message: `[Unhandled Rejection] ${msg}`,
+    });
+  } catch {
+    // ignore
+  }
+});
+
 app.mount('#app');
 
 if ('serviceWorker' in navigator) {

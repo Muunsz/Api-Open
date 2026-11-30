@@ -54,6 +54,7 @@ async function initApp(): Promise<void> {
       credentials: true,
     });
 
+    app.enableShutdownHooks();
     await app.init();
   })();
   return initPromise;

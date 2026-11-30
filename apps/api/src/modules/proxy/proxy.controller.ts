@@ -4,6 +4,8 @@ import {
   Controller,
   Delete,
   Get,
+  HttpException,
+  HttpStatus,
   Param,
   Post,
   Query,
@@ -19,7 +21,30 @@ import { ProxyService } from './proxy.service';
 
 @Controller('proxy')
 export class ProxyController {
+  private readonly executeHits = new Map<string, number[]>();
+  private readonly RATE_WINDOW_MS = 60_000;
+  private readonly RATE_MAX_REQUESTS = 120;
+
   constructor(private readonly proxyService: ProxyService) {}
+
+  private checkRateLimit(req: Request) {
+    const ip =
+      (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() ||
+      req.ip ||
+      'unknown';
+    const now = Date.now();
+    const recent = (this.executeHits.get(ip) || []).filter(
+      (ts) => now - ts < this.RATE_WINDOW_MS,
+    );
+    if (recent.length >= this.RATE_MAX_REQUESTS) {
+      throw new HttpException(
+        'Too many proxy requests. Please wait a moment.',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    recent.push(now);
+    this.executeHits.set(ip, recent);
+  }
 
   @Get('image')
   async proxyImage(@Query('url') url: string, @Res() res: Response) {
@@ -31,7 +56,11 @@ export class ProxyController {
   }
 
   @Post('execute')
-  execute(@Body() body: ProxyExecuteRequest): Promise<ProxyExecuteResponse> {
+  execute(
+    @Body() body: ProxyExecuteRequest,
+    @Req() req: Request,
+  ): Promise<ProxyExecuteResponse> {
+    this.checkRateLimit(req);
     return this.proxyService.execute(body);
   }
 

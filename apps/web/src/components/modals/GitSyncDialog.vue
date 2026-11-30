@@ -331,6 +331,21 @@ async function runNativeGitPull() {
   }
 }
 
+async function runNativeGitDiff() {
+  if (!desktopBridge?.gitExec || !localRepoPath.value) return;
+  nativeBusy.value = true;
+  try {
+    const res = await desktopBridge.gitExec({
+      cwd: localRepoPath.value,
+      args: ['diff', '--stat'],
+    });
+    nativeLog.value =
+      (res.stdout + '\n' + res.stderr).trim() || 'No unstaged changes';
+  } finally {
+    nativeBusy.value = false;
+  }
+}
+
 // Git Repo Import
 const repoUrl = ref('');
 const branch = ref('');
@@ -541,6 +556,9 @@ async function handleDirectoryFallbackChange(e: Event) {
             </el-button>
             <el-button size="small" plain :loading="nativeBusy" @click="runNativeGitPull">
               Git Pull
+            </el-button>
+            <el-button size="small" plain :loading="nativeBusy" @click="runNativeGitDiff">
+              Git Diff
             </el-button>
           </div>
 

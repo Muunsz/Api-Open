@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci
+      - run: node --check apps/desktop/main.js
+      - run: node --check apps/desktop/preload.js
+      - run: npm test
+      - run: npm run build --workspace=@api-open/shared
+      - run: npx prisma generate --schema=apps/api/prisma/schema.prisma
+      - run: npm run build:api
+      - run: VITE_BASE_PATH=./ npm run build:web

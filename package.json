@@ -14,6 +14,9 @@
     "build:api": "npm run build --workspace=@api-open/api",
     "vercel:api": "npm run build --workspace=@api-open/shared && npx prisma generate --schema=apps/api/prisma/schema.prisma && npm run build --workspace=@api-open/api",
     "vercel:web": "npm run build --workspace=@api-open/shared && npm run build --workspace=@api-open/web",
-    "test": "node --experimental-strip-types --test tests/core.test.ts"
+    "test": "node --experimental-strip-types --test tests/core.test.ts",
+    "typecheck": "npm run build:api && npx vue-tsc --noEmit -p apps/web/tsconfig.json",
+    "check:desktop": "node --check apps/desktop/main.js && node --check apps/desktop/preload.js",
+    "cli": "node scripts/cli-runner.mjs"
   }
 }
