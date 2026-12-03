@@ -1231,11 +1231,30 @@ onUnmounted(() => {
               <template #default="{ row }">{{ row.collection?.workspace?.name || '-' }}</template>
             </el-table-column>
             <el-table-column prop="note" label="Note" min-width="200" show-overflow-tooltip />
+            <el-table-column label="Requests" width="95">
+              <template #default="{ row }">
+                {{
+                  Array.isArray((row.data as any)?.requests)
+                    ? (row.data as any).requests.length
+                    : Array.isArray(row.data)
+                      ? row.data.length
+                      : 0
+                }}
+              </template>
+            </el-table-column>
             <el-table-column label="Created" width="170">
               <template #default="{ row }">{{ fmtDate(row.createdAt) }}</template>
             </el-table-column>
-            <el-table-column label="Actions" width="90">
+            <el-table-column label="Actions" width="160">
               <template #default="{ row }">
+                <el-button
+                  size="small"
+                  type="primary"
+                  link
+                  @click="inspectSnapshot(row.data ?? row)"
+                >
+                  View History
+                </el-button>
                 <el-button size="small" type="danger" link @click="handleDeleteSnapshot(row.id)">
                   Delete
                 </el-button>
@@ -1246,7 +1265,7 @@ onUnmounted(() => {
       </main>
     </div>
 
-    <el-dialog v-model="snapshotModalVisible" title="Request Snapshot JSON" width="min(94vw, 680px)">
+    <el-dialog v-model="snapshotModalVisible" title="Snapshot History JSON" width="min(94vw, 680px)">
       <pre class="bp-json-pre">{{ inspectedSnapshotJson }}</pre>
     </el-dialog>
   </div>

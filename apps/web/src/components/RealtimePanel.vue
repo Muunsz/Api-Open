@@ -618,6 +618,7 @@ onUnmounted(() => {
           <el-button
             type="primary"
             size="small"
+            :loading="connecting"
             :disabled="!connected"
             @click="sendMessage"
           >

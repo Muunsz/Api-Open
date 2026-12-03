@@ -315,6 +315,10 @@ async function handleUniversalFileSelected(e: Event) {
 }
 
 const MockServerDialog = defineAsyncComponent(() => import('./modals/MockServerDialog.vue'));
+const isDesktop = Boolean(
+  (window as unknown as { apiOpenDesktop?: { isDesktop?: boolean } })
+    .apiOpenDesktop?.isDesktop,
+);
 const mockServerVisible = ref(false);
 const mockServerCollection = ref<CollectionDto | null>(null);
 
@@ -566,9 +570,10 @@ defineExpose({
       <el-icon><Grid /></el-icon>
     </button>
     <button
+      v-if="isDesktop"
       type="button"
       class="rail-btn"
-      title="Database SQL Client"
+      title="Local Database SQL Client"
       @click="emit('open-db-client')"
     >
       <el-icon><Monitor /></el-icon>

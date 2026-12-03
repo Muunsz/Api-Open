@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import type { HttpMethod } from '@api-open/shared';
-import { FolderChecked, House, Key, Promotion } from '@element-plus/icons-vue';
+import { FolderChecked, House, Key, Odometer, Promotion } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
 import { workspaceApi } from './api/workspace';
 import AuthDialogs from './components/AuthDialogs.vue';
@@ -29,6 +29,7 @@ const DevToolboxDialog = defineAsyncComponent(() => import('./components/modals/
 const PluginMarketplaceDialog = defineAsyncComponent(() => import('./components/modals/PluginMarketplaceDialog.vue'));
 const TrashDialog = defineAsyncComponent(() => import('./components/modals/TrashDialog.vue'));
 const WebhookBinDialog = defineAsyncComponent(() => import('./components/modals/WebhookBinDialog.vue'));
+const EndpointLoadTestDialog = defineAsyncComponent(() => import('./components/modals/EndpointLoadTestDialog.vue'));
 import { toggleCommentOnSelection } from './utils/editorComments';
 import {
   downloadBlobFile,
@@ -126,6 +127,29 @@ const variablesDrawerVisible = ref(false);
 const supportDialogVisible = ref(false);
 const consoleDrawerVisible = ref(false);
 const terminalDrawerVisible = ref(false);
+const savingRequest = ref(false);
+const endpointLoadTestVisible = ref(false);
+const tabCtxMenu = ref<{
+  visible: boolean;
+  x: number;
+  y: number;
+  tabId: string;
+}>({ visible: false, x: 0, y: 0, tabId: '' });
+
+function openTabContextMenu(e: MouseEvent, tabId: string) {
+  tabCtxMenu.value = {
+    visible: true,
+    x: Math.min(e.clientX, window.innerWidth - 200),
+    y: Math.min(e.clientY, window.innerHeight - 190),
+    tabId,
+  };
+}
+
+function closeTabContextMenu() {
+  if (tabCtxMenu.value.visible) {
+    tabCtxMenu.value.visible = false;
+  }
+}
 const footerBase64DialogVisible = ref(false);
 const downloadAppDialogVisible = ref(false);
 const collectionSettingsVisible = ref(false);
@@ -725,8 +749,13 @@ async function handleSaveClick() {
     return;
   }
   if (tab.value?.savedRequestId) {
-    await store.saveActiveTab();
-    ElMessage.success('Request updated');
+    savingRequest.value = true;
+    try {
+      await store.saveActiveTab();
+      ElMessage.success('Request updated');
+    } finally {
+      savingRequest.value = false;
+    }
     return;
   }
   saveRequestName.value = tab.value?.name || 'New Request';
@@ -1147,6 +1176,7 @@ async function openEnvDialog(envId?: string) {
                         align-items: center;
                         gap: 6px;
                       "
+                      @contextmenu.prevent.stop="openTabContextMenu($event, t.id)"
                     >
                       <span class="method-badge" :class="`method-${t.method}`">
                         {{ t.method }}
@@ -1297,11 +1327,20 @@ async function openEnvDialog(envId?: string) {
                   <el-button
                     class="save-action-btn"
                     :icon="FolderChecked"
+                    :loading="savingRequest"
                     :disabled="!ws.canEdit"
                     :title="ws.canEdit ? 'Save Request (Ctrl+S)' : 'Viewer role cannot edit'"
                     @click="handleSaveClick"
                   >
                     Save
+                  </el-button>
+                  <el-button
+                    plain
+                    :icon="Odometer"
+                    title="Spam / Load Test Endpoint"
+                    @click="endpointLoadTestVisible = true"
+                  >
+                    Load test
                   </el-button>
                 </div>
               </div>
@@ -1503,6 +1542,82 @@ async function openEnvDialog(envId?: string) {
     <DevToolboxDialog v-model:visible="toolboxVisible" />
     <WebhookBinDialog v-model:visible="webhookBinVisible" />
     <TrashDialog v-model:visible="trashVisible" />
+    <EndpointLoadTestDialog
+      v-model:visible="endpointLoadTestVisible"
+      :initial-method="tab?.method"
+      :initial-url="resolvedUrlPreview || tab?.url"
+      :initial-body="tab?.body?.raw"
+    />
+
+    <div
+      v-if="tabCtxMenu.visible"
+      class="tab-ctx-backdrop"
+      @click="closeTabContextMenu"
+      @contextmenu.prevent="closeTabContextMenu"
+    >
+      <div
+        class="tab-ctx-menu"
+        :style="{ left: `${tabCtxMenu.x}px`, top: `${tabCtxMenu.y}px` }"
+        @click.stop
+      >
+        <button
+          type="button"
+          class="tab-ctx-item"
+          @click="
+            store.duplicateTab(tabCtxMenu.tabId);
+            closeTabContextMenu();
+          "
+        >
+          Duplicate Tab
+        </button>
+        <div class="tab-ctx-divider" />
+        <button
+          type="button"
+          class="tab-ctx-item"
+          @click="
+            store.closeTab(tabCtxMenu.tabId);
+            closeTabContextMenu();
+          "
+        >
+          Close
+        </button>
+        <button
+          type="button"
+          class="tab-ctx-item"
+          :disabled="store.tabs.length <= 1"
+          @click="
+            store.closeOtherTabs(tabCtxMenu.tabId);
+            closeTabContextMenu();
+          "
+        >
+          Close Other Tabs
+        </button>
+        <button
+          type="button"
+          class="tab-ctx-item"
+          :disabled="
+            store.tabs.findIndex((x) => x.id === tabCtxMenu.tabId) ===
+            store.tabs.length - 1
+          "
+          @click="
+            store.closeTabsToRight(tabCtxMenu.tabId);
+            closeTabContextMenu();
+          "
+        >
+          Close Tabs to the Right
+        </button>
+        <button
+          type="button"
+          class="tab-ctx-item danger"
+          @click="
+            store.closeAllTabs();
+            closeTabContextMenu();
+          "
+        >
+          Close All Tabs
+        </button>
+      </div>
+    </div>
     <PluginMarketplaceDialog v-model:visible="marketplaceVisible" />
     <Base64ImageDialog v-model:visible="footerBase64DialogVisible" />
 
@@ -1723,5 +1838,50 @@ async function openEnvDialog(envId?: string) {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+.tab-ctx-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+}
+.tab-ctx-menu {
+  position: fixed;
+  min-width: 184px;
+  padding: 5px;
+  border-radius: 8px;
+  background: var(--ao-surface, #ffffff);
+  border: 1px solid var(--ao-border);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.tab-ctx-item {
+  width: 100%;
+  text-align: left;
+  padding: 6px 10px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ao-text);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.tab-ctx-item:hover:not(:disabled) {
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
+}
+.tab-ctx-item.danger:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.12);
+  color: #ef4444;
+}
+.tab-ctx-item:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.tab-ctx-divider {
+  height: 1px;
+  margin: 3px 4px;
+  background: var(--ao-border);
 }
 </style>

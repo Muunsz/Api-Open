@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, defineAsyncComponent, ref } from 'vue';
 import { CopyDocument, VideoPlay } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
 import { API_BASE } from '../../services/httpClient';
@@ -20,6 +20,18 @@ const emit = defineEmits<{
 }>();
 
 const ws = useWorkspaceStore();
+const EndpointLoadTestDialog = defineAsyncComponent(() => import('./EndpointLoadTestDialog.vue'));
+const spamVisible = ref(false);
+const spamTarget = ref<{ method: string; url: string }>({ method: 'GET', url: '' });
+
+function openSpamEndpoint(ep: { method: string; fullUrl: string; path: string }) {
+  const url = localMockUrl.value
+    ? `${localMockUrl.value}${ep.path === '/' ? '' : ep.path}`
+    : ep.fullUrl;
+  spamTarget.value = { method: ep.method, url };
+  spamVisible.value = true;
+}
+
 const delayMs = ref(0);
 const overrideStatus = ref<number | undefined>(undefined);
 const exampleName = ref('');
@@ -307,6 +319,14 @@ async function testEndpoint(ep: { id: string; method: string; fullUrl: string })
             >
               Test
             </el-button>
+            <el-button
+              size="small"
+              type="warning"
+              plain
+              @click="openSpamEndpoint(ep)"
+            >
+              Spam
+            </el-button>
           </div>
         </div>
       </div>
@@ -329,5 +349,11 @@ async function testEndpoint(ep: { id: string; method: string; fullUrl: string })
         <pre style="margin: 0; max-height: 160px; overflow-y: auto; font-size: 12px; white-space: pre-wrap">{{ previewBody }}</pre>
       </div>
     </div>
+
+    <EndpointLoadTestDialog
+      v-model:visible="spamVisible"
+      :initial-method="spamTarget.method"
+      :initial-url="spamTarget.url"
+    />
   </el-dialog>
 </template>

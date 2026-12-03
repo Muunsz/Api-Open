@@ -291,6 +291,44 @@ export const useTabsStore = defineStore('tabs', () => {
     }
   }
 
+  function closeOtherTabs(id: string) {
+    const keep = tabs.value.find((t) => t.id === id);
+    if (!keep) return;
+    tabs.value = [keep];
+    activeTabId.value = keep.id;
+  }
+
+  function closeTabsToRight(id: string) {
+    const idx = tabs.value.findIndex((t) => t.id === id);
+    if (idx < 0) return;
+    tabs.value = tabs.value.slice(0, idx + 1);
+    if (!tabs.value.some((t) => t.id === activeTabId.value)) {
+      activeTabId.value = id;
+    }
+  }
+
+  function closeAllTabs() {
+    const fresh = createDefaultTab();
+    tabs.value = [fresh];
+    activeTabId.value = fresh.id;
+  }
+
+  function duplicateTab(id: string) {
+    const src = tabs.value.find((t) => t.id === id);
+    if (!src) return;
+    const clone: RequestTab = JSON.parse(JSON.stringify(src)) as RequestTab;
+    clone.id = uid();
+    clone.savedRequestId = undefined;
+    clone.name = `${src.name} (Copy)`;
+    clone.loading = false;
+    clone.response = null;
+    clone.scriptError = null;
+    clone.testResults = [];
+    const idx = tabs.value.findIndex((t) => t.id === id);
+    tabs.value.splice(idx >= 0 ? idx + 1 : tabs.value.length, 0, clone);
+    activeTabId.value = clone.id;
+  }
+
   function syncPathParamsFromUrl(targetTab?: RequestTab) {
     const tab = targetTab ?? activeTab.value;
     if (!tab) return;
@@ -908,6 +946,10 @@ export const useTabsStore = defineStore('tabs', () => {
     addTab,
     openSavedRequest,
     closeTab,
+    closeOtherTabs,
+    closeTabsToRight,
+    closeAllTabs,
+    duplicateTab,
     syncParamsFromUrl,
     syncPathParamsFromUrl,
     syncUrlFromParams,

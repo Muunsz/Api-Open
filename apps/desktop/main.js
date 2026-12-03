@@ -654,7 +654,13 @@ function createWindow() {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.setAsDefaultProtocolClient('apiopen');
+  if (process.defaultApp && process.argv.length >= 2) {
+    app.setAsDefaultProtocolClient('apiopen', process.execPath, [
+      path.resolve(process.argv[1]),
+    ]);
+  } else {
+    app.setAsDefaultProtocolClient('apiopen');
+  }
 
   app.on('open-url', (event, url) => {
     event.preventDefault();
@@ -678,6 +684,103 @@ if (!app.requestSingleInstanceLock()) {
     setupApplicationMenu();
 
     ipcMain.handle('api-open:get-version', () => app.getVersion());
+
+    let oauthLoopbackServer = null;
+    ipcMain.handle('api-open:oauth-start', async () => {
+      if (oauthLoopbackServer) {
+        try {
+          oauthLoopbackServer.close();
+        } catch {
+          // ignore
+        }
+        oauthLoopbackServer = null;
+      }
+
+      return new Promise((resolve) => {
+        const srv = http.createServer((req, res) => {
+          const reqUrl = req.url || '/';
+          if (reqUrl.startsWith('/auth/token')) {
+            const u = new URL(reqUrl, 'http://127.0.0.1');
+            const qs = u.search || '';
+            if (qs) {
+              dispatchDeepLink(`apiopen://auth/callback${qs}`);
+            }
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end('{"ok":true}');
+            setTimeout(() => {
+              try {
+                srv.close();
+              } catch {
+                // ignore
+              }
+              if (oauthLoopbackServer === srv) oauthLoopbackServer = null;
+            }, 300);
+            return;
+          }
+
+          if (reqUrl.startsWith('/auth/callback')) {
+            const u = new URL(reqUrl, 'http://127.0.0.1');
+            const hasCode = u.searchParams.has('code') || u.searchParams.has('access_token');
+            if (hasCode) {
+              dispatchDeepLink(`apiopen://auth/callback${u.search}`);
+            }
+            res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+            res.end(`<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Api-Open Login</title></head>
+<body style="font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#0f172a;color:#f8fafc;">
+  <div style="text-align:center;padding:24px;max-width:420px;border:1px solid #334155;border-radius:12px;background:#1e293b;">
+    <h2 style="margin:0 0 8px;">Login Berhasil</h2>
+    <p id="msg" style="margin:0;color:#cbd5e1;font-size:14px;">Mengembalikan sesi ke Api-Open Desktop...</p>
+  </div>
+  <script>
+    (function () {
+      var hash = window.location.hash ? window.location.hash.slice(1) : '';
+      var search = window.location.search ? window.location.search.slice(1) : '';
+      var combined = [search, hash].filter(Boolean).join('&');
+      if (combined) {
+        fetch('/auth/token?' + combined).then(function () {
+          document.getElementById('msg').textContent = 'Berhasil! Anda dapat menutup tab ini dan kembali ke aplikasi Api-Open Desktop.';
+        });
+      } else {
+        document.getElementById('msg').textContent = 'Selesai! Anda dapat menutup tab ini.';
+      }
+    })();
+  </script>
+</body>
+</html>`);
+            if (hasCode) {
+              setTimeout(() => {
+                try {
+                  srv.close();
+                } catch {
+                  // ignore
+                }
+                if (oauthLoopbackServer === srv) oauthLoopbackServer = null;
+              }, 1000);
+            }
+            return;
+          }
+
+          res.writeHead(404);
+          res.end('Not found');
+        });
+
+        srv.listen(0, '127.0.0.1', () => {
+          oauthLoopbackServer = srv;
+          const addr = srv.address();
+          const port = typeof addr === 'object' && addr ? addr.port : 0;
+          resolve({
+            ok: true,
+            callbackUrl: `http://127.0.0.1:${port}/auth/callback`,
+          });
+        });
+
+        srv.on('error', () => {
+          resolve({ ok: false, callbackUrl: 'apiopen://auth/callback' });
+        });
+      });
+    });
 
     ipcMain.handle('api-open:open-external', async (_event, url) => {
       if (
@@ -1170,6 +1273,172 @@ if (!app.requestSingleInstanceLock()) {
       url: localMockServer ? `http://127.0.0.1:${localMockPort}` : null,
       endpointCount: localMockEndpoints.length,
     }));
+
+    function parseTsvRows(tsv) {
+      const lines = String(tsv || '')
+        .split(/\r?\n/)
+        .filter((l) => l.length > 0);
+      if (!lines.length) return [];
+      const headers = lines[0].split('\t');
+      return lines.slice(1).map((line) => {
+        const cols = line.split('\t');
+        const row = {};
+        headers.forEach((h, i) => {
+          row[h] = cols[i] ?? null;
+        });
+        return row;
+      });
+    }
+
+    ipcMain.handle('api-open:db-query', async (_event, { connectionUrl, sql } = {}) => {
+      const conn = String(connectionUrl || '').trim();
+      const query = String(sql || '').trim();
+      if (!conn) {
+        return {
+          ok: false,
+          error: 'Local database connection URL is required (e.g. postgresql://user:pass@localhost:5432/db, mysql://root@localhost:3306/db, or sqlite:///C:/path/db.sqlite)',
+        };
+      }
+      if (!query) {
+        return { ok: false, error: 'SQL query cannot be empty' };
+      }
+
+      const start = Date.now();
+      const lower = conn.toLowerCase();
+
+      try {
+        if (lower.startsWith('postgres://') || lower.startsWith('postgresql://')) {
+          try {
+            const { Client } = require('pg');
+            const client = new Client({
+              connectionString: conn,
+              connectionTimeoutMillis: 10_000,
+              query_timeout: 30_000,
+            });
+            await client.connect();
+            try {
+              const result = await client.query(query);
+              return {
+                ok: true,
+                rows: Array.isArray(result.rows) ? result.rows : [],
+                durationMs: Date.now() - start,
+              };
+            } finally {
+              await client.end().catch(() => {});
+            }
+          } catch (pgErr) {
+            if (pgErr && pgErr.code === 'MODULE_NOT_FOUND') {
+              const rows = await new Promise((resolve, reject) => {
+                execFile(
+                  'psql',
+                  [conn, '-X', '-A', '-F', '\t', '-c', query],
+                  { windowsHide: true, timeout: 30_000, maxBuffer: 5 * 1024 * 1024 },
+                  (err, stdout, stderr) => {
+                    if (err) {
+                      reject(new Error(stderr || err.message));
+                      return;
+                    }
+                    resolve(parseTsvRows(stdout));
+                  },
+                );
+              });
+              return { ok: true, rows, durationMs: Date.now() - start };
+            }
+            throw pgErr;
+          }
+        }
+
+        if (lower.startsWith('mysql://')) {
+          const u = new URL(conn);
+          const args = ['--batch', '--raw', '-h', u.hostname || '127.0.0.1'];
+          if (u.port) args.push('-P', u.port);
+          if (u.username) args.push('-u', decodeURIComponent(u.username));
+          const dbName = u.pathname.replace(/^\/+/, '');
+          if (dbName) args.push(dbName);
+          args.push('-e', query);
+          const env = { ...process.env };
+          if (u.password) env.MYSQL_PWD = decodeURIComponent(u.password);
+
+          const rows = await new Promise((resolve, reject) => {
+            execFile(
+              'mysql',
+              args,
+              { env, windowsHide: true, timeout: 30_000, maxBuffer: 5 * 1024 * 1024 },
+              (err, stdout, stderr) => {
+                if (err) {
+                  reject(new Error(stderr || err.message));
+                  return;
+                }
+                resolve(parseTsvRows(stdout));
+              },
+            );
+          });
+          return { ok: true, rows, durationMs: Date.now() - start };
+        }
+
+        if (
+          lower.startsWith('sqlite:') ||
+          lower.endsWith('.db') ||
+          lower.endsWith('.sqlite') ||
+          lower.endsWith('.sqlite3')
+        ) {
+          let filePath = conn.replace(/^sqlite:(\/\/)?/i, '');
+          if (process.platform === 'win32' && /^\/[a-zA-Z]:/.test(filePath)) {
+            filePath = filePath.slice(1);
+          }
+          try {
+            const { DatabaseSync } = require('node:sqlite');
+            const db = new DatabaseSync(filePath);
+            try {
+              const stmt = db.prepare(query);
+              let rows = [];
+              if (stmt.reader) {
+                rows = stmt.all();
+              } else {
+                const info = stmt.run();
+                rows = [{ changes: info.changes, lastInsertRowid: Number(info.lastInsertRowid) }];
+              }
+              return { ok: true, rows, durationMs: Date.now() - start };
+            } finally {
+              db.close();
+            }
+          } catch (sqliteErr) {
+            if (sqliteErr && sqliteErr.code === 'ERR_UNKNOWN_BUILTIN_MODULE') {
+              const rows = await new Promise((resolve, reject) => {
+                execFile(
+                  'sqlite3',
+                  ['-json', filePath, query],
+                  { windowsHide: true, timeout: 30_000, maxBuffer: 5 * 1024 * 1024 },
+                  (err, stdout, stderr) => {
+                    if (err) {
+                      reject(new Error(stderr || err.message));
+                      return;
+                    }
+                    try {
+                      resolve(stdout.trim() ? JSON.parse(stdout) : []);
+                    } catch {
+                      resolve([{ output: stdout.trim() }]);
+                    }
+                  },
+                );
+              });
+              return { ok: true, rows, durationMs: Date.now() - start };
+            }
+            throw sqliteErr;
+          }
+        }
+
+        return {
+          ok: false,
+          error: 'Unsupported database URL scheme. Use postgresql://, mysql://, or sqlite://',
+        };
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Local database query failed',
+        };
+      }
+    });
 
     createWindow();
     app.on('activate', () => {

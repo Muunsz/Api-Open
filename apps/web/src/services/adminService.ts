@@ -336,8 +336,10 @@ export const adminService = {
     adminFetch<
       Array<{
         id: string;
+        collectionId?: string;
         version: string;
         note?: string | null;
+        data?: unknown;
         createdAt: string;
         collection?: {
           id: string;

@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('apiOpenDesktop', {
   saveFile: (options) => ipcRenderer.invoke('api-open:save-file', options),
   openFile: (options) => ipcRenderer.invoke('api-open:open-file', options),
   getAppVersion: () => ipcRenderer.invoke('api-open:get-version'),
+  startOAuthLoopback: () => ipcRenderer.invoke('api-open:oauth-start'),
   openExternal: (url) => ipcRenderer.invoke('api-open:open-external', url),
   checkForUpdates: () => ipcRenderer.invoke('api-open:check-updates'),
   downloadUpdate: (payload) =>
@@ -41,6 +42,7 @@ contextBridge.exposeInMainWorld('apiOpenDesktop', {
   localMockStart: (payload) => ipcRenderer.invoke('api-open:local-mock-start', payload),
   localMockStop: () => ipcRenderer.invoke('api-open:local-mock-stop'),
   localMockStatus: () => ipcRenderer.invoke('api-open:local-mock-status'),
+  executeDbQuery: (payload) => ipcRenderer.invoke('api-open:db-query', payload),
   onTerminalData: (callback) => {
     const handler = (_event, payload) => callback(payload);
     ipcRenderer.on('api-open:terminal-data', handler);

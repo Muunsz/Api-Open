@@ -566,6 +566,10 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         apiOpenDesktop?: {
           isDesktop?: boolean;
           openExternal?: (url: string) => Promise<boolean>;
+          startOAuthLoopback?: () => Promise<{
+            ok: boolean;
+            callbackUrl: string;
+          }>;
         };
       }
     ).apiOpenDesktop;
@@ -677,10 +681,17 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     if (!supabase) throw new Error('Supabase is not configured');
     const desktop = getDesktopAuthBridge();
     const isDesktop = Boolean(desktop?.isDesktop);
+    let redirectTo = getAuthRedirectUrl();
+    if (isDesktop && desktop?.startOAuthLoopback) {
+      const loopback = await desktop.startOAuthLoopback().catch(() => null);
+      if (loopback?.ok && loopback.callbackUrl) {
+        redirectTo = loopback.callbackUrl;
+      }
+    }
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider,
       options: {
-        redirectTo: getAuthRedirectUrl(),
+        redirectTo,
         ...(isDesktop ? { skipBrowserRedirect: true } : {}),
       },
     });

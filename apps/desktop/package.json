@@ -9,6 +9,10 @@
     "start": "electron .",
     "dist": "electron-builder"
   },
+  "dependencies": {
+    "api-open": "file:../..",
+    "pg": "^8.13.3"
+  },
   "devDependencies": {
     "electron": "35.0.0",
     "electron-builder": "^25.1.8"
@@ -21,10 +25,15 @@
     "protocols": [
       {
         "name": "Api-Open",
-        "schemes": ["apiopen"]
+        "schemes": [
+          "apiopen"
+        ]
       }
     ],
-    "files": ["main.js", "preload.js"],
+    "files": [
+      "main.js",
+      "preload.js"
+    ],
     "extraResources": [
       {
         "from": "../web/dist",

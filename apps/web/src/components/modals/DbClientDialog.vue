@@ -13,8 +13,9 @@ const emit = defineEmits<{
   (e: 'update:visible', val: boolean): void;
 }>();
 
-const connectionUrl = ref('');
-const sql = ref('SELECT now() AS current_time, version() AS pg_version;');
+const LOCAL_DB_KEY = 'api-open:local-db-url';
+const connectionUrl = ref(localStorage.getItem(LOCAL_DB_KEY) || '');
+const sql = ref('SELECT now() AS current_time;');
 const running = ref(false);
 const rows = ref<Array<Record<string, unknown>>>([]);
 const durationMs = ref<number | null>(null);
@@ -26,9 +27,14 @@ const columns = computed(() => {
 
 async function runQuery() {
   if (!sql.value.trim()) return;
+  if (!connectionUrl.value.trim()) {
+    ElMessage.warning('Masukkan URL database lokal terlebih dahulu (postgresql://, mysql://, atau sqlite://)');
+    return;
+  }
   running.value = true;
   try {
-    const res = await executeDbQuery(connectionUrl.value || undefined, sql.value);
+    localStorage.setItem(LOCAL_DB_KEY, connectionUrl.value.trim());
+    const res = await executeDbQuery(connectionUrl.value.trim(), sql.value);
     rows.value = res.rows as Array<Record<string, unknown>>;
     durationMs.value = res.durationMs;
     ElMessage.success(`Returned ${rows.value.length} row(s) in ${res.durationMs}ms`);
@@ -43,7 +49,7 @@ async function runQuery() {
 <template>
   <el-dialog
     :model-value="visible"
-    title="Database Client / SQL Query Runner"
+    title="Local Database SQL Client (Desktop)"
     width="min(95vw, 840px)"
     @update:model-value="emit('update:visible', $event)"
   >
@@ -52,7 +58,7 @@ async function runQuery() {
         <el-input
           v-model="connectionUrl"
           size="small"
-          placeholder="PostgreSQL URL (leave empty to use workspace DB)"
+          placeholder="postgresql://postgres:pass@localhost:5432/mydb | mysql://root@localhost:3306/mydb | sqlite:///C:/path/db.sqlite"
           clearable
         />
         <el-button

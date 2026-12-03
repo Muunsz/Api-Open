@@ -726,7 +726,7 @@ async function handleAiGenerateTests() {
 
       <el-tab-pane label="Body" name="body">
         <div class="body-controls">
-          <el-radio-group v-model="tab.body.mode" size="small">
+          <el-radio-group v-model="tab.body.mode" size="small" class="body-mode-group">
             <el-radio-button value="none">none</el-radio-button>
             <el-radio-button value="form-data">form-data</el-radio-button>
             <el-radio-button value="urlencoded">
@@ -1041,7 +1041,36 @@ async function handleAiGenerateTests() {
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
-  margin-bottom: 8px;
+  margin-bottom: 10px;
+}
+.body-mode-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--ao-surface-2, rgba(148, 163, 184, 0.12));
+  border: none;
+}
+.body-mode-group :deep(.el-radio-button__inner) {
+  border: none !important;
+  border-radius: 6px !important;
+  background: transparent;
+  box-shadow: none !important;
+  padding: 5px 11px;
+  font-weight: 500;
+  color: var(--ao-text-muted);
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.body-mode-group :deep(.el-radio-button__inner:hover) {
+  color: var(--ao-text);
+  background: rgba(148, 163, 184, 0.12);
+}
+.body-mode-group :deep(.el-radio-button__original-radio:checked + .el-radio-button__inner) {
+  background: var(--el-color-primary);
+  color: #ffffff;
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16) !important;
 }
 .code-area :deep(textarea) {
   font-family: Consolas, Monaco, 'Courier New', monospace;

@@ -602,6 +602,7 @@ export class AdminService {
             OR: [
               { version: { contains: clean, mode: 'insensitive' } },
               { note: { contains: clean, mode: 'insensitive' } },
+              { collection: { name: { contains: clean, mode: 'insensitive' } } },
             ],
           }
         : undefined,
@@ -612,6 +613,7 @@ export class AdminService {
         collectionId: true,
         version: true,
         note: true,
+        data: true,
         createdAt: true,
         collection: {
           select: {

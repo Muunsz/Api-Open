@@ -279,16 +279,31 @@ export async function executeDbQuery(
   connectionUrl: string | undefined,
   sql: string,
 ): Promise<{ rows: unknown[]; durationMs: number }> {
-  const res = await fetch(`${API_BASE}/proxy/db-query`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ connectionUrl, sql }),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err?.message || `Query failed (${res.status})`);
+  const win = window as unknown as {
+    apiOpenDesktop?: {
+      isDesktop?: boolean;
+      executeDbQuery?: (payload: {
+        connectionUrl?: string;
+        sql: string;
+      }) => Promise<{
+        ok: boolean;
+        rows?: unknown[];
+        durationMs?: number;
+        error?: string;
+      }>;
+    };
+  };
+  if (!win.apiOpenDesktop?.isDesktop || !win.apiOpenDesktop?.executeDbQuery) {
+    throw new Error('Database SQL Client is only available in Api-Open Desktop');
   }
-  return res.json() as Promise<{ rows: unknown[]; durationMs: number }>;
+  const res = await win.apiOpenDesktop.executeDbQuery({ connectionUrl, sql });
+  if (!res.ok) {
+    throw new Error(res.error || 'Local database query failed');
+  }
+  return {
+    rows: Array.isArray(res.rows) ? res.rows : [],
+    durationMs: res.durationMs ?? 0,
+  };
 }
 
 export async function getRecordedTraffic(sessionId: string) {

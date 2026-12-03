@@ -25,6 +25,11 @@ const OpenApiViewerDialog = defineAsyncComponent(() => import('./modals/OpenApiV
 const ProxyRecorderDialog = defineAsyncComponent(() => import('./modals/ProxyRecorderDialog.vue'));
 const SchemasDialog = defineAsyncComponent(() => import('./modals/SchemasDialog.vue'));
 
+const isDesktop = Boolean(
+  (window as unknown as { apiOpenDesktop?: { isDesktop?: boolean } })
+    .apiOpenDesktop?.isDesktop,
+);
+
 defineProps<{
   saveVisible: boolean;
   initialSaveRequestName?: string;
@@ -164,6 +169,7 @@ const emit = defineEmits<{
   />
 
   <DbClientDialog
+    v-if="isDesktop"
     :visible="dbClientVisible"
     @update:visible="emit('update:dbClientVisible', $event)"
   />
