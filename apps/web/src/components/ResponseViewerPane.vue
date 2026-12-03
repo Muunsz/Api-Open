@@ -350,6 +350,35 @@ function escapeHtml(str: string): string {
     .replace(/>/g, '&gt;');
 }
 
+function handleReadonlyCaretKeydown(e: KeyboardEvent) {
+  if (e.ctrlKey || e.metaKey || e.altKey) {
+    const k = e.key.toLowerCase();
+    if (k === 'x' || k === 'v' || k === 'z' || k === 'y') {
+      e.preventDefault();
+    }
+    return;
+  }
+  const navKeys = new Set([
+    'ArrowLeft',
+    'ArrowRight',
+    'ArrowUp',
+    'ArrowDown',
+    'Home',
+    'End',
+    'PageUp',
+    'PageDown',
+    'Shift',
+    'Control',
+    'Meta',
+    'Alt',
+    'Escape',
+    'Tab',
+  ]);
+  if (!navKeys.has(e.key)) {
+    e.preventDefault();
+  }
+}
+
 const responseLines = computed(() => {
   const text = formattedBody.value || '';
   return text.split('\n');
@@ -627,6 +656,14 @@ const responseSectionClasses = computed(() => [
             <pre
               class="response-code-pre"
               :class="{ 'no-wrap': !wordWrap }"
+              contenteditable="true"
+              spellcheck="false"
+              tabindex="0"
+              aria-readonly="true"
+              @beforeinput.prevent
+              @paste.prevent
+              @drop.prevent
+              @keydown="handleReadonlyCaretKeydown"
               v-html="highlightedResponseHtml"
             />
           </div>
@@ -1049,6 +1086,9 @@ const responseSectionClasses = computed(() => [
   padding: 6px 12px;
   background: transparent;
   border: none;
+  outline: none;
+  cursor: text;
+  caret-color: var(--ao-accent, #ff6c37);
   color: var(--ao-text);
   white-space: pre-wrap;
   word-break: break-word;
@@ -1093,6 +1133,9 @@ const responseSectionClasses = computed(() => [
 .response-pre {
   background: transparent;
   border: none;
+  outline: none;
+  cursor: text;
+  caret-color: var(--ao-accent, #ff6c37);
   color: var(--ao-text);
   border-radius: 0;
   padding: 6px 8px;

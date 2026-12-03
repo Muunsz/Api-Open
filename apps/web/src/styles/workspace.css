@@ -387,7 +387,7 @@
   right: 0;
   height: 2px;
   z-index: 9999;
-  background: linear-gradient(90deg, transparent, var(--ao-accent, #3b82f6), transparent);
+  background: linear-gradient(90deg, transparent, var(--ao-accent, #ff6c37), transparent);
   background-size: 40% 100%;
   animation: ao-loading-slide 1s infinite linear;
 }

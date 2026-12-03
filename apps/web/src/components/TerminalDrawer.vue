@@ -467,6 +467,18 @@ function toggleMaximize() {
     drawerHeight.value >= expanded - 20 ? 280 : expanded;
 }
 
+const quickCommands = computed(() =>
+  isDesktop
+    ? ['git status', 'git branch', 'ls', 'node -v', 'npm test']
+    : ['help', 'env', 'date', 'clear'],
+);
+
+async function runQuickCommand(cmd: string) {
+  commandInput.value = cmd;
+  await submitCommand();
+  inputRef.value?.focus();
+}
+
 onUnmounted(() => {
   cleanupData?.();
   cleanupExit?.();
@@ -490,8 +502,9 @@ onUnmounted(() => {
       />
       <div class="term-header-row">
         <div class="term-header-left">
+          <span class="term-status-dot" :class="{ active: activeTab?.started || !isDesktop }" />
           <span class="term-title">&gt;_ Terminal</span>
-          <el-tag size="small" effect="plain">{{ activeTab?.shellLabel }}</el-tag>
+          <span class="term-shell-badge">{{ activeTab?.shellLabel }}</span>
           <span
             v-if="activeTab?.cwd"
             class="term-cwd"
@@ -527,7 +540,7 @@ onUnmounted(() => {
             </button>
           </div>
         </div>
-        <div style="display: flex; align-items: center; gap: 6px">
+        <div class="term-actions">
           <el-button
             v-if="isDesktop"
             size="small"
@@ -568,8 +581,26 @@ onUnmounted(() => {
           opacity: seg.dim ? 0.72 : undefined,
         }"
       >{{ seg.text }}</span></pre>
+      <div class="term-quick-bar" @click.stop>
+        <span class="term-quick-label">Quick:</span>
+        <button
+          v-for="cmd in quickCommands"
+          :key="cmd"
+          type="button"
+          class="term-quick-chip"
+          @click="runQuickCommand(cmd)"
+        >
+          {{ cmd }}
+        </button>
+      </div>
       <form class="term-input-row" @submit.prevent="submitCommand">
-        <span class="term-prompt">{{ isDesktop ? 'PS>' : '$' }}</span>
+        <span class="term-prompt">
+          {{ isDesktop ? 'PS' : '$' }}
+          <span v-if="activeTab?.cwd" class="term-prompt-cwd">
+            {{ activeTab.cwd.split(/[/\\]/).filter(Boolean).pop() || activeTab.cwd }}
+          </span>
+          <span class="term-prompt-arrow">&gt;</span>
+        </span>
         <input
           ref="inputRef"
           v-model="commandInput"
@@ -590,17 +621,29 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+:deep(.el-drawer__header) {
+  margin-bottom: 0;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--ao-border);
+  background: var(--ao-surface);
+}
+:deep(.el-drawer__body) {
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
 .term-resize-handle {
   position: absolute;
   top: 0;
   left: 0;
   right: 0;
-  height: 6px;
+  height: 5px;
   cursor: ns-resize;
 }
 .term-resize-handle:hover,
 .term-resize-handle.active {
-  background: var(--el-color-primary);
+  background: var(--ao-accent, #ff6c37);
 }
 .term-header-row {
   display: flex;
@@ -617,19 +660,45 @@ onUnmounted(() => {
   min-width: 0;
   flex-wrap: wrap;
 }
+.term-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.term-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #71717a;
+}
+.term-status-dot.active {
+  background: #10b981;
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.55);
+}
 .term-title {
   font-weight: 700;
-  font-size: 13.5px;
-  font-family: Consolas, Monaco, monospace;
+  font-size: 13px;
+  font-family: 'Cascadia Code', Consolas, Monaco, monospace;
+}
+.term-shell-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: rgba(255, 108, 55, 0.14);
+  color: var(--ao-accent, #ff6c37);
 }
 .term-cwd {
-  max-width: 220px;
+  max-width: 240px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  padding: 2px 8px;
+  border-radius: 5px;
+  background: var(--ao-surface-2);
   font-size: 11.5px;
-  color: var(--el-text-color-secondary);
-  font-family: Consolas, Monaco, monospace;
+  color: var(--ao-text-muted);
+  font-family: 'Cascadia Code', Consolas, Monaco, monospace;
 }
 .term-tabs {
   display: inline-flex;
@@ -641,12 +710,12 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 2px 8px;
+  padding: 3px 9px;
   font-size: 11.5px;
-  border-radius: 5px;
-  border: 1px solid var(--ao-border);
-  background: transparent;
-  color: var(--el-text-color-regular);
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: var(--ao-surface-2);
+  color: var(--ao-text-muted);
   cursor: pointer;
 }
 .term-tab-pill.active {
@@ -666,12 +735,12 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 5px;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
   border: 1px dashed var(--ao-border);
   background: transparent;
-  color: var(--el-text-color-secondary);
+  color: var(--ao-text-muted);
   cursor: pointer;
 }
 .term-tab-add:hover {
@@ -681,38 +750,78 @@ onUnmounted(() => {
 .term-body {
   display: flex;
   flex-direction: column;
+  flex: 1;
   height: 100%;
   min-height: 0;
-  background: #0b0f17;
-  color: #e2e8f0;
-  border-radius: 8px;
-  border: 1px solid var(--ao-border);
+  background: #141414;
+  color: #e4e4e7;
   overflow: hidden;
-  font-family: Consolas, Monaco, 'Courier New', monospace;
-  font-size: 12.5px;
+  box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.28);
+  font-family: 'Cascadia Code', Consolas, Monaco, 'Courier New', monospace;
+  font-size: 13px;
 }
 .term-output {
   flex: 1;
   min-height: 0;
   margin: 0;
-  padding: 10px 12px;
+  padding: 12px 16px;
   overflow-y: auto;
   white-space: pre-wrap;
   word-break: break-word;
-  line-height: 1.5;
+  line-height: 1.6;
+}
+.term-quick-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 6px 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  background: #181818;
+}
+.term-quick-label {
+  font-size: 11px;
+  color: #71717a;
+  margin-right: 2px;
+}
+.term-quick-chip {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  color: #d4d4d8;
+  font-family: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.term-quick-chip:hover {
+  background: rgba(255, 108, 55, 0.16);
+  border-color: rgba(255, 108, 55, 0.5);
+  color: #ff8c61;
 }
 .term-input-row {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 12px;
-  border-top: 1px solid rgba(148, 163, 184, 0.16);
-  background: rgba(15, 23, 42, 0.75);
+  padding: 10px 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  background: #1b1b1b;
 }
 .term-prompt {
-  color: #38bdf8;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #10b981;
   font-weight: 700;
   flex-shrink: 0;
+}
+.term-prompt-cwd {
+  color: #ff8c61;
+  font-weight: 600;
+}
+.term-prompt-arrow {
+  color: #a1a1aa;
 }
 .term-input {
   flex: 1;
@@ -720,7 +829,8 @@ onUnmounted(() => {
   background: transparent;
   border: none;
   outline: none;
-  color: #f8fafc;
+  color: #fafafa;
+  caret-color: #ff6c37;
   font-family: inherit;
   font-size: inherit;
 }

@@ -9,7 +9,8 @@ export type InterceptorMode = 'proxy' | 'browser';
 export type QueryEncodingMode = 'auto' | 'enable' | 'disable';
 
 export const ACCENT_COLORS = [
-  { name: 'Indigo', value: '#6366f1' },
+  { name: 'Postman Orange', value: '#ff6c37' },
+  { name: 'Hoppscotch Indigo', value: '#6366f1' },
   { name: 'Blue', value: '#3b82f6' },
   { name: 'Emerald', value: '#10b981' },
   { name: 'Violet', value: '#8b5cf6' },
@@ -36,7 +37,7 @@ const SETTINGS_KEY = 'api_open_settings_v1';
 
 const DEFAULT_SETTINGS: AppSettings = {
   theme: 'system',
-  accentColor: '#3b82f6',
+  accentColor: '#ff6c37',
   interceptor: 'browser',
   queryEncoding: 'auto',
   navbarPosition: 'top',
