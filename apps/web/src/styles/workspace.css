@@ -88,7 +88,7 @@
 .workspace-tab-header .request-doc-tabs {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
+  overflow: visible;
   position: relative;
   z-index: 1;
 }
@@ -126,13 +126,13 @@
 .workspace-tab-header .request-doc-tabs .el-tabs__item {
   display: inline-flex !important;
   align-items: center;
-  height: 34px;
+  height: 32px;
   line-height: 1;
   padding: 0 13px !important;
-  border: 1px solid transparent !important;
+  border: 1px solid var(--ao-border) !important;
   border-bottom: none !important;
   border-radius: 7px 7px 0 0 !important;
-  background: transparent;
+  background: color-mix(in srgb, var(--ao-surface-2) 65%, transparent);
   color: var(--ao-text-muted);
   transition:
     background 0.15s,
@@ -153,6 +153,7 @@
 .workspace-tab-header
   .request-doc-tabs:not(.overview-is-active)
   .el-tabs__item.is-active {
+  height: 34px;
   background: var(--ao-surface) !important;
   color: var(--el-color-primary) !important;
   border-color: var(--ao-border) !important;
