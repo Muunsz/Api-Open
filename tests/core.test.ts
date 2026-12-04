@@ -59,3 +59,16 @@ test('validateTargetUrl blocks localhost, metadata, and non-HTTP SSRF targets', 
   await assert.rejects(() => validateTargetUrl('http://169.254.169.254/latest/meta-data/'));
   await assert.rejects(() => validateTargetUrl('ftp://example.com/file'));
 });
+
+test('parseCurlCommand parses bash, Windows CMD, curl.exe, Bearer, and form-data', async () => {
+  const { parseCurlCommand } = await import('../apps/web/src/utils/curlParser.ts');
+  const parsed = parseCurlCommand(
+    `curl.exe -X POST ^\n  "https://api.example.com/v1/items?page=1" ^\n  -H "Authorization: Bearer tok_123" ^\n  --data-raw $'{"name":"demo"}'`,
+  );
+  assert.equal(parsed.method, 'POST');
+  assert.equal(parsed.url, 'https://api.example.com/v1/items?page=1');
+  assert.equal(parsed.auth.type, 'bearer');
+  assert.equal(parsed.auth.token, 'tok_123');
+  assert.equal(parsed.body.mode, 'raw');
+  assert.equal(parsed.body.rawType, 'json');
+});

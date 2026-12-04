@@ -381,6 +381,24 @@ export const useTabsStore = defineStore('tabs', () => {
     });
   }
 
+  function applyCurlToActiveTab(curlCommand: string): boolean {
+    const tab = activeTab.value;
+    if (!tab) return false;
+    const parsed = parseCurlCommand(curlCommand);
+    const queryParams = parseQueryFromUrl(parsed.url);
+    tab.method = parsed.method;
+    tab.url = parsed.url;
+    tab.headers = parsed.headers.length ? parsed.headers : [createEmptyRow()];
+    tab.queryParams = queryParams.length ? queryParams : [createEmptyRow()];
+    tab.auth = parsed.auth;
+    tab.body = parsed.body;
+    if (!tab.savedRequestId) {
+      tab.name = parsed.url.replace(/^https?:\/\//, '').slice(0, 28) || tab.name;
+    }
+    syncPathParamsFromUrl(tab);
+    return true;
+  }
+
   function buildResolvedRequest(tab: RequestTab, vars: Record<string, string>) {
     const r = (val: string) => resolveVariables(val, vars);
     const resolvedUrl = applyPathParamsToUrl(
@@ -954,6 +972,7 @@ export const useTabsStore = defineStore('tabs', () => {
     syncPathParamsFromUrl,
     syncUrlFromParams,
     importCurl,
+    applyCurlToActiveTab,
     getSnippet,
     clearHistory,
     syncHistoryFromServer,

@@ -30,6 +30,7 @@ const PluginMarketplaceDialog = defineAsyncComponent(() => import('./components/
 const TrashDialog = defineAsyncComponent(() => import('./components/modals/TrashDialog.vue'));
 const WebhookBinDialog = defineAsyncComponent(() => import('./components/modals/WebhookBinDialog.vue'));
 const EndpointLoadTestDialog = defineAsyncComponent(() => import('./components/modals/EndpointLoadTestDialog.vue'));
+import { isCurlCommand } from './utils/curlParser';
 import { toggleCommentOnSelection } from './utils/editorComments';
 import {
   downloadBlobFile,
@@ -415,9 +416,35 @@ watch(
   { deep: true },
 );
 
+function tryConvertCurlInUrl(rawText: string): boolean {
+  if (!isCurlCommand(rawText)) return false;
+  try {
+    const applied = store.applyCurlToActiveTab(rawText);
+    if (applied) {
+      ElMessage.success('cURL otomatis dikonversi ke request');
+    }
+    return applied;
+  } catch {
+    return false;
+  }
+}
+
+function handleUrlPaste(e: ClipboardEvent) {
+  const pasted = e.clipboardData?.getData('text') || '';
+  if (!isCurlCommand(pasted)) return;
+  if (tryConvertCurlInUrl(pasted)) {
+    e.preventDefault();
+  }
+}
+
 function handleUrlInput() {
   if (syncingUrl) return;
   syncingUrl = true;
+  if (tab.value?.url && isCurlCommand(tab.value.url)) {
+    tryConvertCurlInUrl(tab.value.url);
+    syncingUrl = false;
+    return;
+  }
   store.syncParamsFromUrl();
   syncingUrl = false;
 }
@@ -1284,6 +1311,7 @@ async function openEnvDialog(envId?: string) {
                     clearable
                     @focus="urlFocused = true"
                     @blur="urlFocused = false"
+                    @paste="handleUrlPaste"
                     @input="handleUrlInput"
                     @keyup.ctrl.enter="store.sendActiveRequest"
                     @keyup.enter="store.sendActiveRequest"
