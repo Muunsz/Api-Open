@@ -63,6 +63,27 @@ onMounted(() => {
 });
 const quickNewEnvName = ref('');
 const notifTab = ref<NotificationTab>('all');
+const NOTIF_SEEN_KEY = 'api-open:notif-last-seen-id';
+const lastSeenNotifId = ref(localStorage.getItem(NOTIF_SEEN_KEY) || '');
+
+const unreadNotifCount = computed(() => {
+  const logs = consoleStore.logs;
+  if (!logs.length) return 0;
+  if (!lastSeenNotifId.value) return logs.length;
+  const idx = logs.findIndex((entry) => entry.id === lastSeenNotifId.value);
+  return idx === -1 ? logs.length : idx;
+});
+
+function markNotificationsRead() {
+  const latestId = consoleStore.logs[0]?.id || '';
+  if (!latestId) return;
+  lastSeenNotifId.value = latestId;
+  try {
+    localStorage.setItem(NOTIF_SEEN_KEY, latestId);
+  } catch {
+    // ignore storage errors
+  }
+}
 
 const userAvatarSrc = computed(() =>
   resolveImageProxyUrl(
@@ -344,11 +365,16 @@ async function handleQuickCreateEnv() {
         title="Toggle Dark / Light Mode"
         @click="settings.toggleTheme"
       />
-      <el-popover placement="bottom-end" :width="340" trigger="click">
+      <el-popover
+        placement="bottom-end"
+        :width="340"
+        trigger="click"
+        @show="markNotificationsRead"
+      >
         <template #reference>
           <el-badge
-            :value="consoleStore.logs.length"
-            :hidden="!consoleStore.logs.length"
+            :value="unreadNotifCount"
+            :hidden="unreadNotifCount <= 0"
             :max="99"
           >
             <el-button

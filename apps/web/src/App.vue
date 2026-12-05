@@ -151,6 +151,16 @@ function closeTabContextMenu() {
     tabCtxMenu.value.visible = false;
   }
 }
+
+function handleTabsWheel(e: WheelEvent) {
+  const target = e.currentTarget as HTMLElement | null;
+  const scroller = target?.querySelector('.el-tabs__nav-scroll') as HTMLElement | null;
+  if (!scroller) return;
+  const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+  if (delta !== 0) {
+    scroller.scrollLeft += delta;
+  }
+}
 const footerBase64DialogVisible = ref(false);
 const downloadAppDialogVisible = ref(false);
 const collectionSettingsVisible = ref(false);
@@ -1190,6 +1200,7 @@ async function openEnvDialog(envId?: string) {
                 :class="{ 'overview-is-active': overviewTabActive }"
                 @edit="handleTabEdit"
                 @tab-click="overviewTabActive = false"
+                @wheel.passive="handleTabsWheel"
               >
                 <el-tab-pane
                   v-for="t in store.tabs"
