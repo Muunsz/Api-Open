@@ -134,14 +134,11 @@
   width: 100%;
   overflow-x: auto !important;
   overflow-y: hidden !important;
-  scrollbar-width: thin;
+  scrollbar-width: none;
 }
 .workspace-tab-header .request-doc-tabs .el-tabs__nav-scroll::-webkit-scrollbar {
-  height: 3px;
-}
-.workspace-tab-header .request-doc-tabs .el-tabs__nav-scroll::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.35);
-  border-radius: 999px;
+  display: none;
+  height: 0;
 }
 
 .workspace-tab-header .request-doc-tabs .el-tabs__nav {
@@ -149,6 +146,8 @@
   display: flex;
   align-items: flex-end;
   gap: 3px;
+  width: max-content;
+  transform: none !important;
 }
 
 .workspace-tab-header .request-doc-tabs .el-tabs__item {
