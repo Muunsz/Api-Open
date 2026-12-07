@@ -78,6 +78,43 @@ const clientProtocol = ref<ClientProtocol>(
     ? savedProtocol
     : 'http',
 );
+const realtimeSubMode = ref<'ws' | 'sse' | 'socketio' | 'mqtt' | 'grpc'>('ws');
+
+function handleAddCollectionRequest(
+  col: CollectionDto,
+  kind: 'http' | 'graphql' | 'grpc' | 'ws' | 'socketio' | 'mqtt' | 'sse',
+) {
+  overviewTabActive.value = false;
+  if (kind === 'http') {
+    clientProtocol.value = 'http';
+    store.addTab({
+      collectionId: col.id,
+      name: 'New Request',
+      method: 'GET',
+      url: '',
+    });
+    return;
+  }
+  if (kind === 'graphql') {
+    clientProtocol.value = 'http';
+    store.addTab({
+      collectionId: col.id,
+      name: 'New GraphQL Request',
+      method: 'POST',
+      url: '',
+      body: {
+        mode: 'graphql',
+        graphql: {
+          query: 'query {\n  \n}',
+          variables: '{}',
+        },
+      },
+    });
+    return;
+  }
+  realtimeSubMode.value = kind;
+  clientProtocol.value = kind === 'sse' ? 'sse' : 'ws';
+}
 
 const activeRequestTab = ref('params');
 
@@ -1143,6 +1180,7 @@ async function openEnvDialog(envId?: string) {
         <WorkspaceSidebar
           ref="sidebarRef"
           :workspace-summary="workspaceSummary"
+          @add-request="handleAddCollectionRequest"
           @open-curl="curlDialogVisible = true"
           @share-request="shareActiveRequest"
           @open-snippet="snippetDialogVisible = true"
@@ -1177,6 +1215,7 @@ async function openEnvDialog(envId?: string) {
           <RealtimePanel
             v-show="clientProtocol === 'ws' || clientProtocol === 'sse'"
             :protocol="clientProtocol === 'sse' ? 'sse' : 'ws'"
+            :requested-mode="realtimeSubMode"
           />
 
           <div v-show="clientProtocol === 'http'" class="workspace-http-wrap">

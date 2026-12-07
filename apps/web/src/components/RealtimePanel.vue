@@ -18,11 +18,12 @@ type RealtimeMode = 'ws' | 'sse' | 'socketio' | 'mqtt' | 'grpc-web' | 'grpc' | '
 
 const props = defineProps<{
   protocol: 'ws' | 'sse';
+  requestedMode?: RealtimeMode;
 }>();
 
 const wsStore = useWorkspaceStore();
 
-const mode = ref<RealtimeMode>(props.protocol);
+const mode = ref<RealtimeMode>(props.requestedMode || props.protocol);
 const url = ref('');
 
 watch(
@@ -30,6 +31,15 @@ watch(
   (nextProto) => {
     if (!connected.value && !connecting.value) {
       mode.value = nextProto;
+    }
+  },
+);
+
+watch(
+  () => props.requestedMode,
+  (nextMode) => {
+    if (nextMode && !connected.value && !connecting.value) {
+      mode.value = nextMode;
     }
   },
 );

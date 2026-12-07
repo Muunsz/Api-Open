@@ -71,6 +71,11 @@ const emit = defineEmits<{
   (e: 'open-overview'): void;
   (e: 'open-variables'): void;
   (e: 'open-auth'): void;
+  (
+    e: 'add-request',
+    col: CollectionDto,
+    kind: 'http' | 'graphql' | 'grpc' | 'ws' | 'socketio' | 'mqtt' | 'sse',
+  ): void;
 }>();
 
 const ws = useWorkspaceStore();
@@ -811,6 +816,14 @@ defineExpose({
                   </span>
                   <span class="tree-actions">
                     <el-button
+                      v-if="data.kind === 'collection' && data.collection"
+                      :icon="Plus"
+                      link
+                      size="small"
+                      title="Add HTTP Request"
+                      @click.stop="emit('add-request', data.collection, 'http')"
+                    />
+                    <el-button
                       v-if="data.kind === 'collection'"
                       :icon="VideoPlay"
                       link
@@ -832,11 +845,85 @@ defineExpose({
                           v-if="data.kind === 'collection' && data.collection"
                           class="tree-node-dropdown-menu"
                         >
+                          <div class="add-req-submenu-wrap">
+                            <div class="add-req-trigger">
+                              <span style="display: inline-flex; align-items: center; gap: 8px">
+                                <el-icon><Plus /></el-icon>
+                                <span>Add request</span>
+                              </span>
+                              <span class="add-req-chevron">&rsaquo;</span>
+                            </div>
+                            <div class="add-req-submenu">
+                              <button
+                                type="button"
+                                class="add-req-opt"
+                                @click="emit('add-request', data.collection, 'http')"
+                              >
+                                <span class="proto-pill proto-http">HTTP</span>
+                                <span>HTTP</span>
+                              </button>
+                              <button
+                                type="button"
+                                class="add-req-opt"
+                                @click="emit('add-request', data.collection, 'graphql')"
+                              >
+                                <span class="proto-pill proto-gql">GQL</span>
+                                <span>GraphQL</span>
+                              </button>
+                              <button
+                                type="button"
+                                class="add-req-opt"
+                                @click="emit('add-request', data.collection, 'grpc')"
+                              >
+                                <span class="proto-pill proto-grpc">gRPC</span>
+                                <span>gRPC</span>
+                              </button>
+                              <button
+                                type="button"
+                                class="add-req-opt"
+                                @click="emit('add-request', data.collection, 'ws')"
+                              >
+                                <span class="proto-pill proto-ws">WS</span>
+                                <span>WebSocket</span>
+                              </button>
+                              <button
+                                type="button"
+                                class="add-req-opt"
+                                @click="emit('add-request', data.collection, 'socketio')"
+                              >
+                                <span class="proto-pill proto-sio">IO</span>
+                                <span>Socket.IO</span>
+                              </button>
+                              <button
+                                type="button"
+                                class="add-req-opt"
+                                @click="emit('add-request', data.collection, 'mqtt')"
+                              >
+                                <span class="proto-pill proto-mqtt">MQTT</span>
+                                <span>MQTT</span>
+                              </button>
+                              <button
+                                type="button"
+                                class="add-req-opt"
+                                @click="emit('add-request', data.collection, 'sse')"
+                              >
+                                <span class="proto-pill proto-sse">SSE</span>
+                                <span>SSE</span>
+                              </button>
+                            </div>
+                          </div>
                           <el-dropdown-item
                             :icon="FolderAdd"
                             @click="handleCreateSubfolder(data.collection)"
                           >
-                            New Sub-folder
+                            Add folder
+                          </el-dropdown-item>
+                          <el-dropdown-item
+                            divided
+                            :icon="VideoPlay"
+                            @click="emit('open-runner', data)"
+                          >
+                            Run
                           </el-dropdown-item>
                           <el-dropdown-item
                             :icon="Collection"
@@ -1465,5 +1552,105 @@ defineExpose({
   .desktop-sidebar {
     display: none;
   }
+}
+</style>
+
+<style>
+.tree-node-dropdown-menu {
+  overflow: visible !important;
+}
+.add-req-submenu-wrap {
+  position: relative;
+}
+.add-req-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 6px 14px;
+  font-size: 13px;
+  color: var(--el-text-color-regular);
+  cursor: pointer;
+}
+.add-req-trigger:hover {
+  background: var(--el-fill-color-light);
+  color: var(--el-color-primary);
+}
+.add-req-chevron {
+  font-size: 15px;
+  opacity: 0.7;
+}
+.add-req-submenu {
+  display: none;
+  position: absolute;
+  left: calc(100% - 4px);
+  top: -4px;
+  min-width: 175px;
+  padding: 5px;
+  border-radius: 8px;
+  background: var(--ao-surface, #1c1c1c);
+  border: 1px solid var(--ao-border);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.25);
+  z-index: 3000;
+  flex-direction: column;
+  gap: 2px;
+}
+.add-req-submenu-wrap:hover .add-req-submenu {
+  display: flex;
+}
+.add-req-opt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 10px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ao-text);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.add-req-opt:hover {
+  background: var(--ao-hover);
+}
+.proto-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 700;
+}
+.proto-pill.proto-http {
+  color: #38bdf8;
+  background: rgba(56, 189, 248, 0.14);
+}
+.proto-pill.proto-gql {
+  color: #ec4899;
+  background: rgba(236, 72, 153, 0.14);
+}
+.proto-pill.proto-grpc {
+  color: #60a5fa;
+  background: rgba(96, 165, 250, 0.14);
+}
+.proto-pill.proto-ws {
+  color: #fb923c;
+  background: rgba(251, 146, 60, 0.14);
+}
+.proto-pill.proto-sio {
+  color: #facc15;
+  background: rgba(250, 204, 21, 0.14);
+}
+.proto-pill.proto-mqtt {
+  color: #c084fc;
+  background: rgba(192, 132, 252, 0.14);
+}
+.proto-pill.proto-sse {
+  color: #34d399;
+  background: rgba(52, 211, 153, 0.14);
 }
 </style>
