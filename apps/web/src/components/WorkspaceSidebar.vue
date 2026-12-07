@@ -326,6 +326,7 @@ const isDesktop = Boolean(
 );
 const mockServerVisible = ref(false);
 const mockServerCollection = ref<CollectionDto | null>(null);
+const addRequestExpandedId = ref<string | null>(null);
 
 function openMockServer(col: CollectionDto) {
   mockServerCollection.value = col;
@@ -845,71 +846,101 @@ defineExpose({
                           v-if="data.kind === 'collection' && data.collection"
                           class="tree-node-dropdown-menu"
                         >
-                          <div class="add-req-submenu-wrap">
-                            <div class="add-req-trigger">
+                          <div
+                            class="add-req-submenu-wrap"
+                            @mouseenter="addRequestExpandedId = data.collection.id"
+                          >
+                            <div
+                              class="add-req-trigger"
+                              @click.stop="
+                                addRequestExpandedId =
+                                  addRequestExpandedId === data.collection.id
+                                    ? null
+                                    : data.collection.id
+                              "
+                            >
                               <span style="display: inline-flex; align-items: center; gap: 8px">
                                 <el-icon><Plus /></el-icon>
                                 <span>Add request</span>
                               </span>
-                              <span class="add-req-chevron">&rsaquo;</span>
+                              <span class="add-req-chevron">
+                                {{ addRequestExpandedId === data.collection.id ? '▾' : '›' }}
+                              </span>
                             </div>
-                            <div class="add-req-submenu">
-                              <button
-                                type="button"
+                            <div
+                              v-show="addRequestExpandedId === data.collection.id"
+                              class="add-req-inline-list"
+                            >
+                              <el-dropdown-item
                                 class="add-req-opt"
-                                @click="emit('add-request', data.collection, 'http')"
+                                @click="
+                                  emit('add-request', data.collection, 'http');
+                                  addRequestExpandedId = null;
+                                "
                               >
                                 <span class="proto-pill proto-http">HTTP</span>
                                 <span>HTTP</span>
-                              </button>
-                              <button
-                                type="button"
+                              </el-dropdown-item>
+                              <el-dropdown-item
                                 class="add-req-opt"
-                                @click="emit('add-request', data.collection, 'graphql')"
+                                @click="
+                                  emit('add-request', data.collection, 'graphql');
+                                  addRequestExpandedId = null;
+                                "
                               >
                                 <span class="proto-pill proto-gql">GQL</span>
                                 <span>GraphQL</span>
-                              </button>
-                              <button
-                                type="button"
+                              </el-dropdown-item>
+                              <el-dropdown-item
                                 class="add-req-opt"
-                                @click="emit('add-request', data.collection, 'grpc')"
+                                @click="
+                                  emit('add-request', data.collection, 'grpc');
+                                  addRequestExpandedId = null;
+                                "
                               >
                                 <span class="proto-pill proto-grpc">gRPC</span>
                                 <span>gRPC</span>
-                              </button>
-                              <button
-                                type="button"
+                              </el-dropdown-item>
+                              <el-dropdown-item
                                 class="add-req-opt"
-                                @click="emit('add-request', data.collection, 'ws')"
+                                @click="
+                                  emit('add-request', data.collection, 'ws');
+                                  addRequestExpandedId = null;
+                                "
                               >
                                 <span class="proto-pill proto-ws">WS</span>
                                 <span>WebSocket</span>
-                              </button>
-                              <button
-                                type="button"
+                              </el-dropdown-item>
+                              <el-dropdown-item
                                 class="add-req-opt"
-                                @click="emit('add-request', data.collection, 'socketio')"
+                                @click="
+                                  emit('add-request', data.collection, 'socketio');
+                                  addRequestExpandedId = null;
+                                "
                               >
                                 <span class="proto-pill proto-sio">IO</span>
                                 <span>Socket.IO</span>
-                              </button>
-                              <button
-                                type="button"
+                              </el-dropdown-item>
+                              <el-dropdown-item
                                 class="add-req-opt"
-                                @click="emit('add-request', data.collection, 'mqtt')"
+                                @click="
+                                  emit('add-request', data.collection, 'mqtt');
+                                  addRequestExpandedId = null;
+                                "
                               >
                                 <span class="proto-pill proto-mqtt">MQTT</span>
                                 <span>MQTT</span>
-                              </button>
-                              <button
-                                type="button"
+                              </el-dropdown-item>
+                              <el-dropdown-item
                                 class="add-req-opt"
-                                @click="emit('add-request', data.collection, 'sse')"
+                                @click="
+                                  emit('add-request', data.collection, 'sse');
+                                  addRequestExpandedId = null;
+                                "
                               >
                                 <span class="proto-pill proto-sse">SSE</span>
                                 <span>SSE</span>
-                              </button>
+                              </el-dropdown-item>
                             </div>
                           </div>
                           <el-dropdown-item
@@ -1580,40 +1611,18 @@ defineExpose({
   font-size: 15px;
   opacity: 0.7;
 }
-.add-req-submenu {
-  display: none;
-  position: absolute;
-  left: calc(100% - 4px);
-  top: -4px;
-  min-width: 175px;
-  padding: 5px;
-  border-radius: 8px;
-  background: var(--ao-surface, #1c1c1c);
-  border: 1px solid var(--ao-border);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.25);
-  z-index: 3000;
-  flex-direction: column;
-  gap: 2px;
-}
-.add-req-submenu-wrap:hover .add-req-submenu {
+.add-req-inline-list {
   display: flex;
+  flex-direction: column;
+  padding: 2px 6px 6px 14px;
+  border-left: 2px solid var(--ao-border);
+  margin: 2px 8px 4px 18px;
 }
 .add-req-opt {
   display: flex;
   align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 6px 10px;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--ao-text);
+  gap: 8px;
   font-size: 12.5px;
-  text-align: left;
-  cursor: pointer;
-}
-.add-req-opt:hover {
-  background: var(--ao-hover);
 }
 .proto-pill {
   display: inline-flex;
