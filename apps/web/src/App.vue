@@ -80,40 +80,67 @@ const clientProtocol = ref<ClientProtocol>(
 );
 const realtimeSubMode = ref<'ws' | 'sse' | 'socketio' | 'mqtt' | 'grpc'>('ws');
 
-function handleAddCollectionRequest(
+async function handleAddCollectionRequest(
   col: CollectionDto,
   kind: 'http' | 'graphql' | 'grpc' | 'ws' | 'socketio' | 'mqtt' | 'sse',
 ) {
   overviewTabActive.value = false;
-  if (kind === 'http') {
+  const labelMap: Record<typeof kind, string> = {
+    http: 'New Request',
+    graphql: 'New GraphQL Request',
+    grpc: 'New gRPC Request',
+    ws: 'New WebSocket Request',
+    socketio: 'New Socket.IO Request',
+    mqtt: 'New MQTT Request',
+    sse: 'New SSE Request',
+  };
+  const reqName = labelMap[kind];
+
+  if (kind === 'http' || kind === 'graphql') {
     clientProtocol.value = 'http';
     store.addTab({
       collectionId: col.id,
-      name: 'New Request',
-      method: 'GET',
+      name: reqName,
+      method: kind === 'graphql' ? 'POST' : 'GET',
       url: '',
+      ...(kind === 'graphql'
+        ? {
+            body: {
+              mode: 'graphql',
+              graphql: {
+                query: 'query {\n  \n}',
+                variables: '{}',
+              },
+            },
+          }
+        : {}),
     });
+    if (ws.isAuthenticated && ws.canEdit) {
+      try {
+        await store.saveActiveTab(col.id, reqName);
+      } catch {
+        // keep local tab open even if offline
+      }
+    }
     return;
   }
-  if (kind === 'graphql') {
-    clientProtocol.value = 'http';
-    store.addTab({
-      collectionId: col.id,
-      name: 'New GraphQL Request',
-      method: 'POST',
-      url: '',
-      body: {
-        mode: 'graphql',
-        graphql: {
-          query: 'query {\n  \n}',
-          variables: '{}',
-        },
-      },
-    });
-    return;
-  }
+
   realtimeSubMode.value = kind;
   clientProtocol.value = kind === 'sse' ? 'sse' : 'ws';
+  if (ws.isAuthenticated && ws.accessToken && ws.canEdit) {
+    try {
+      await workspaceApi.createRequest(ws.accessToken, col.id, {
+        name: reqName,
+        method: 'GET',
+        url: '',
+      });
+      if (ws.activeWorkspaceId) {
+        await ws.refreshCollections(ws.activeWorkspaceId);
+      }
+    } catch {
+      // ignore if offline
+    }
+  }
 }
 
 const activeRequestTab = ref('params');
