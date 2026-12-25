@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import type { KeyValueItem } from '@api-open/shared';
 import { Delete, Edit, Grid, Plus } from '@element-plus/icons-vue';
 
@@ -11,6 +11,16 @@ const props = defineProps<{
 
 const bulkMode = ref(false);
 const bulkText = ref('');
+
+const activeCount = computed(
+  () => props.rows.filter((r) => r.enabled && (r.key.trim() || r.value.trim())).length,
+);
+
+const hasContent = computed(
+  () =>
+    props.rows.length > 1 ||
+    props.rows.some((r) => r.key.trim() || r.value.trim() || r.description?.trim()),
+);
 
 function makeRow(partial?: Partial<KeyValueItem>): KeyValueItem {
   return {
@@ -25,6 +35,11 @@ function makeRow(partial?: Partial<KeyValueItem>): KeyValueItem {
 
 function addRow() {
   props.rows.push(makeRow());
+}
+
+function clearAllRows() {
+  props.rows.splice(0, props.rows.length, makeRow());
+  if (bulkMode.value) bulkText.value = '';
 }
 
 function removeRow(index: number) {
@@ -87,58 +102,86 @@ function rowClassName({ row }: { row: KeyValueItem }) {
 <template>
   <div class="kv-table">
     <div class="kv-toolbar">
-      <el-button
-        plain
-        size="small"
-        :icon="bulkMode ? Grid : Edit"
-        @click="toggleBulkMode"
-      >
-        {{ bulkMode ? 'Key-Value Edit' : 'Bulk Edit' }}
-      </el-button>
+      <div class="kv-toolbar-left">
+        <span class="kv-count-pill">
+          {{ activeCount }} active
+        </span>
+        <el-button
+          v-if="!bulkMode"
+          size="small"
+          plain
+          :icon="Plus"
+          @click="addRow"
+        >
+          Add Row
+        </el-button>
+        <el-button
+          v-if="hasContent"
+          size="small"
+          text
+          type="danger"
+          :icon="Delete"
+          @click="clearAllRows"
+        >
+          Clear
+        </el-button>
+      </div>
+      <div class="kv-toolbar-right">
+        <el-button
+          plain
+          size="small"
+          :type="bulkMode ? 'primary' : 'default'"
+          :icon="bulkMode ? Grid : Edit"
+          @click="toggleBulkMode"
+        >
+          {{ bulkMode ? 'Key-Value Edit' : 'Bulk Edit' }}
+        </el-button>
+      </div>
     </div>
 
     <el-input
       v-if="bulkMode"
       v-model="bulkText"
       type="textarea"
-      :rows="7"
+      :rows="8"
       class="kv-bulk-input"
       placeholder="Rows are separated by new lines&#10;Keys and values are separated by :&#10;Prepend // to any row you want to add but keep disabled"
       @input="applyBulkTextToRows(bulkText)"
     />
 
-    <template v-else>
+    <div v-else class="kv-table-shell">
       <el-table
         :data="rows"
         size="small"
-        border
         style="width: 100%"
         :row-class-name="rowClassName"
       >
-        <el-table-column width="46" align="center">
+        <el-table-column width="42" align="center">
           <template #default="{ row }">
             <el-checkbox v-model="row.enabled" />
           </template>
         </el-table-column>
-        <el-table-column label="Key">
+        <el-table-column label="Key" min-width="140">
           <template #default="{ row }">
             <el-input
               v-model="row.key"
               size="small"
+              class="kv-mono-input"
               :placeholder="keyPlaceholder ?? 'Key'"
             />
           </template>
         </el-table-column>
-        <el-table-column label="Value">
+        <el-table-column label="Value" min-width="160">
           <template #default="{ row }">
             <el-input
               v-model="row.value"
               size="small"
+              class="kv-mono-input"
               :placeholder="valuePlaceholder ?? 'Value'"
             />
           </template>
         </el-table-column>
-        <el-table-column label="Description">
+        <el-table-column label="Description" min-width="130">
           <template #default="{ row }">
             <el-input
               v-model="row.description"
@@ -147,58 +190,115 @@ function rowClassName({ row }: { row: KeyValueItem }) {
             />
           </template>
         </el-table-column>
-        <el-table-column width="54" align="center">
+        <el-table-column width="46" align="center">
           <template #default="{ $index }">
             <el-button
+              class="kv-del-btn"
               :icon="Delete"
               link
               type="danger"
+              title="Remove row"
               @click="removeRow($index)"
             />
           </template>
         </el-table-column>
       </el-table>
-      <div class="kv-actions">
-        <el-button size="small" :icon="Plus" @click="addRow">Add Row</el-button>
-      </div>
-    </template>
+    </div>
   </div>
 </template>
 
 <style scoped>
 .kv-table {
   width: 100%;
-  overflow-x: auto;
+  min-width: 0;
 }
 .kv-toolbar {
   display: flex;
-  justify-content: flex-end;
-  margin-bottom: 6px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.kv-toolbar-left,
+.kv-toolbar-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.kv-count-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--ao-border);
+  background: var(--ao-surface-2);
+  color: var(--ao-text-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+.kv-table-shell {
+  width: 100%;
+  border: 1px solid var(--ao-border);
+  border-radius: 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  background: var(--ao-surface-1);
 }
 .kv-bulk-input :deep(textarea) {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 12.5px;
   line-height: 1.6;
+  border-radius: 8px;
 }
-.kv-table :deep(.el-table) {
-  min-width: 520px;
+.kv-table-shell :deep(.el-table) {
+  --el-table-border-color: var(--ao-border);
+  --el-table-header-bg-color: var(--ao-surface-2);
+  background: transparent;
 }
-.kv-table :deep(.el-table .el-input__wrapper),
-.kv-table :deep(.el-table .el-input__wrapper:hover),
-.kv-table :deep(.el-table .el-input__wrapper.is-focus) {
+.kv-table-shell :deep(.el-table th.el-table__cell) {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ao-text-muted);
+  padding: 7px 6px;
+}
+.kv-table-shell :deep(.el-table td.el-table__cell) {
+  padding: 3px 6px;
+  border-right: 1px solid var(--ao-border);
+}
+.kv-table-shell :deep(.el-table td.el-table__cell:last-child) {
+  border-right: none;
+}
+.kv-table-shell :deep(.el-table td.el-table__cell:focus-within) {
+  background: color-mix(in srgb, var(--el-color-primary) 7%, transparent);
+}
+.kv-table-shell :deep(.el-table .el-input__wrapper),
+.kv-table-shell :deep(.el-table .el-input__wrapper:hover),
+.kv-table-shell :deep(.el-table .el-input__wrapper.is-focus) {
   box-shadow: none !important;
   background-color: transparent !important;
-  padding-left: 2px;
-  padding-right: 2px;
+  padding-left: 4px;
+  padding-right: 4px;
 }
-.kv-actions {
-  margin-top: 8px;
+.kv-mono-input :deep(.el-input__inner) {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
 }
-.kv-table :deep(.kv-row-disabled td:not(:first-child):not(:last-child)) {
+.kv-del-btn {
+  opacity: 0.55;
+  transition: opacity 0.15s ease;
+}
+.kv-del-btn:hover {
+  opacity: 1;
+}
+.kv-table-shell :deep(.kv-row-disabled td:not(:first-child):not(:last-child)) {
   opacity: 0.42;
   transition: opacity 0.15s ease;
 }
-.kv-table :deep(.kv-row-enabled td) {
+.kv-table-shell :deep(.kv-row-enabled td) {
   opacity: 1;
   transition: opacity 0.15s ease;
 }
