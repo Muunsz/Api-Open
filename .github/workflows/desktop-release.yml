@@ -2,6 +2,16 @@ name: Desktop Release
 
 on:
   push:
+    branches:
+      - main
+    paths:
+      - 'apps/desktop/**'
+      - 'apps/desktop-rust/**'
+      - 'apps/web/**'
+      - 'packages/shared/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/desktop-release.yml'
     tags:
       - 'v*'
   workflow_dispatch:
@@ -163,7 +173,12 @@ jobs:
         env:
           APPIMAGE_EXTRACT_AND_RUN: '1'
           NO_STRIP: 'true'
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
         run: |
+          VERSION="${RELEASE_TAG#v}"
+          if echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+'; then
+            node -e "const fs=require('fs');const p='tauri.conf.json';const j=JSON.parse(fs.readFileSync(p,'utf8'));j.version='$VERSION';fs.writeFileSync(p,JSON.stringify(j,null,2)+'\n');"
+          fi
           if [ "${{ matrix.platform }}" = "win" ]; then
             npx --yes @tauri-apps/cli@^2 build --bundles nsis
           elif [ "${{ matrix.platform }}" = "mac" ]; then
