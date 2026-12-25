@@ -16,7 +16,10 @@ func Connect() (*gorm.DB, error) {
 		return nil, fmt.Errorf("DATABASE_URL is not set")
 	}
 
-	gdb, err := gorm.Open(postgres.Open(dsn), &gorm.Config{
+	gdb, err := gorm.Open(postgres.New(postgres.Config{
+		DSN:                  dsn,
+		PreferSimpleProtocol: true,
+	}), &gorm.Config{
 		Logger: logger.Default.LogMode(logger.Warn),
 	})
 	if err != nil {
