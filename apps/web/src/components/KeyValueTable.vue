@@ -153,6 +153,7 @@ function rowClassName({ row }: { row: KeyValueItem }) {
       <el-table
         :data="rows"
         size="small"
+        border
         style="width: 100%"
         :row-class-name="rowClassName"
       >
@@ -257,6 +258,16 @@ function rowClassName({ row }: { row: KeyValueItem }) {
   --el-table-header-bg-color: var(--ao-surface-2);
   background: transparent;
 }
+.kv-table-shell :deep(.el-table--border::before),
+.kv-table-shell :deep(.el-table--border::after),
+.kv-table-shell :deep(.el-table__inner-wrapper::before),
+.kv-table-shell :deep(.el-table__border-left-patch) {
+  display: none;
+}
+.kv-table-shell :deep(.el-table .cell) {
+  padding: 0 6px;
+  text-overflow: clip;
+}
 .kv-table-shell :deep(.el-table th.el-table__cell) {
   font-size: 11px;
   font-weight: 600;
@@ -264,13 +275,20 @@ function rowClassName({ row }: { row: KeyValueItem }) {
   letter-spacing: 0.04em;
   color: var(--ao-text-muted);
   padding: 7px 6px;
+  border-right: 1px solid var(--ao-border);
+  border-bottom: 1px solid var(--ao-border);
 }
 .kv-table-shell :deep(.el-table td.el-table__cell) {
   padding: 3px 6px;
   border-right: 1px solid var(--ao-border);
+  border-bottom: 1px solid var(--ao-border);
 }
+.kv-table-shell :deep(.el-table th.el-table__cell:last-child),
 .kv-table-shell :deep(.el-table td.el-table__cell:last-child) {
   border-right: none;
+}
+.kv-table-shell :deep(.el-table tr:last-child td.el-table__cell) {
+  border-bottom: none;
 }
 .kv-table-shell :deep(.el-table td.el-table__cell:focus-within) {
   background: color-mix(in srgb, var(--el-color-primary) 7%, transparent);
