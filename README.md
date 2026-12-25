@@ -9,8 +9,7 @@
 
   <p>
     <a href="https://api-open.vercel.app"><strong>Live Web App</strong></a> ·
-    <a href="https://github.com/Muunsz/Api-Open/releases"><strong>Download Desktop (Rust &amp; Electron)</strong></a> ·
-    <a href="DEPLOYMENT_V2_CHECKLIST.md"><strong>Deployment Guide</strong></a>
+    <a href="https://github.com/Muunsz/Api-Open/releases"><strong>Download Desktop (Rust &amp; Electron)</strong></a>
   </p>
 
   <p>
@@ -78,8 +77,20 @@ Api-Open/
 ├── packages/
 │   └── shared/         # Shared TypeScript contracts & types
 ├── .github/workflows/  # CI/CD (ci.yml, v2-go-rust.yml, desktop-release.yml)
-├── DEPLOYMENT_V2_CHECKLIST.md
 └── docker-compose.yml
+```
+
+---
+
+## Download Desktop App
+
+Unduh installer desktop terbaru langsung dari [GitHub Releases](https://github.com/Muunsz/Api-Open/releases/latest):
+
+| Platform | Rust (Tauri v2 — Recommended) | Electron (V1) |
+| :--- | :--- | :--- |
+| **Windows** (`.exe`) | [Api-Open-Rust-Windows.exe](https://github.com/Muunsz/Api-Open/releases/latest/download/Api-Open-Rust-Windows.exe) | [Api-Open-Electron-Windows.exe](https://github.com/Muunsz/Api-Open/releases/latest/download/Api-Open-Electron-Windows.exe) |
+| **macOS** (`.dmg`) | [Api-Open-Rust-macOS.dmg](https://github.com/Muunsz/Api-Open/releases/latest/download/Api-Open-Rust-macOS.dmg) | [Api-Open-Electron-macOS.dmg](https://github.com/Muunsz/Api-Open/releases/latest/download/Api-Open-Electron-macOS.dmg) |
+| **Linux** (`.AppImage`) | [Api-Open-Rust-Linux.AppImage](https://github.com/Muunsz/Api-Open/releases/latest/download/Api-Open-Rust-Linux.AppImage) | [Api-Open-Electron-Linux.AppImage](https://github.com/Muunsz/Api-Open/releases/latest/download/Api-Open-Electron-Linux.AppImage) |
 ```
 
 ---
@@ -151,7 +162,7 @@ docker compose up -d
 ```
 
 ### Cloud Deployment (Vercel + Supabase)
-Panduan lengkap setup **Supabase**, **Backend Go (`apps/api-go`)**, **Vercel Frontend (`apps/web`)**, dan **GitHub Releases** tersedia di [DEPLOYMENT_V2_CHECKLIST.md](DEPLOYMENT_V2_CHECKLIST.md).
+- **Frontend (`apps/web`)** & **Backend V2 (`apps/api-go`)** dapat di-deploy langsung ke **Vercel** menggunakan database & auth **Supabase PostgreSQL**.
 
 ---
 
