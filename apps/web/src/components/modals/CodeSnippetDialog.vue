@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InlinePageContainer from '../InlinePageContainer.vue';
 import { computed, ref } from 'vue';
 import { ElMessage } from 'element-plus';
 import { useTabsStore } from '../../stores/tabs';
@@ -27,11 +28,11 @@ async function copyGeneratedCode() {
 </script>
 
 <template>
-  <el-dialog
-    :model-value="visible"
+  <InlinePageContainer
+    :visible="visible"
     title="Generate Code Snippet"
-    width="min(94vw, 620px)"
-    @update:model-value="emit('update:visible', $event)"
+    subtitle="Copy ready-to-use HTTP client snippets for your active request"
+    @update:visible="emit('update:visible', $event)"
   >
     <div class="modal-toolbar">
       <el-select v-model="snippetLang" size="small" style="width: 200px">
@@ -53,5 +54,5 @@ async function copyGeneratedCode() {
       </el-button>
     </div>
     <pre class="modal-code-pre">{{ generatedCode }}</pre>
-  </el-dialog>
+  </InlinePageContainer>
 </template>

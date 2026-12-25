@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InlinePageContainer from '../InlinePageContainer.vue';
 import { computed, ref, watch } from 'vue';
 import { Check, Close, Plus, RefreshLeft } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
@@ -185,11 +186,11 @@ function rejectPr(pr: ChangeRequestItem) {
 </script>
 
 <template>
-  <el-dialog
-    :model-value="visible"
+  <InlinePageContainer
+    :visible="visible"
     :title="`Version Snapshots & Team Review: ${collection?.name ?? ''}`"
-    width="min(94vw, 720px)"
-    @update:model-value="emit('update:visible', $event)"
+    subtitle="Save, restore, and review collection version history"
+    @update:visible="emit('update:visible', $event)"
   >
     <el-tabs v-model="activeTab" class="compact-tabs">
       <el-tab-pane label="Snapshots" name="snapshots">
@@ -297,5 +298,5 @@ function rejectPr(pr: ChangeRequestItem) {
         </div>
       </el-tab-pane>
     </el-tabs>
-  </el-dialog>
+  </InlinePageContainer>
 </template>

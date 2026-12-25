@@ -11,6 +11,9 @@ import './styles/workspace.css';
 import './styles/modals.css';
 import App from './App.vue';
 import { useConsoleStore } from './stores/console';
+import { initTauriDesktopShim } from './lib/tauriBridge';
+
+initTauriDesktopShim();
 
 const app = createApp(App);
 

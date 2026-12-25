@@ -1034,7 +1034,25 @@ async function handleAiGenerateTests() {
   background: var(--ao-surface);
   border: none;
   border-radius: 0;
-  padding: 8px 12px;
+  padding: 12px 16px;
+}
+.request-pane :deep(.el-tabs__header) {
+  margin: 0 0 10px;
+}
+.request-pane :deep(.el-tabs__nav-wrap::after) {
+  height: 1px;
+  background-color: var(--ao-border);
+}
+.request-pane :deep(.el-tabs__item) {
+  height: 32px;
+  line-height: 32px;
+  padding: 0 12px;
+  font-size: 12.5px;
+  font-weight: 500;
+  transition: color 0.15s ease;
+}
+.request-pane :deep(.el-tabs__item.is-active) {
+  font-weight: 600;
 }
 .body-controls {
   display: flex;
@@ -1048,23 +1066,22 @@ async function handleAiGenerateTests() {
   flex-wrap: wrap;
   gap: 3px;
   padding: 3px;
-  border-radius: 8px;
-  background: var(--ao-surface-2, rgba(148, 163, 184, 0.12));
-  border: none;
+  border-radius: 999px;
+  background: var(--ao-surface-2);
+  border: 1px solid var(--ao-border);
 }
 .body-mode-group :deep(.el-radio-button__inner) {
   border: none !important;
-  border-radius: 6px !important;
+  border-radius: 999px !important;
   background: transparent;
   box-shadow: none !important;
-  padding: 5px 11px;
+  padding: 5px 12px;
   font-weight: 500;
   color: var(--ao-text-muted);
-  transition: background 0.15s ease, color 0.15s ease;
+  transition: color 0.15s ease;
 }
 .body-mode-group :deep(.el-radio-button__inner:hover) {
   color: var(--ao-text);
-  background: rgba(148, 163, 184, 0.12);
 }
 .body-mode-group :deep(.el-radio-button__original-radio:checked + .el-radio-button__inner) {
   background: var(--el-color-primary);

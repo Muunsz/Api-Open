@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InlinePageContainer from '../InlinePageContainer.vue';
 import { computed, ref } from 'vue';
 import { Delete, Plus, VideoPlay } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
@@ -141,11 +142,11 @@ async function runFlow() {
 </script>
 
 <template>
-  <el-dialog
-    :model-value="visible"
+  <InlinePageContainer
+    :visible="visible"
     title="Visual API Workflow / Chaining Flows"
-    width="min(95vw, 840px)"
-    @update:model-value="emit('update:visible', $event)"
+    subtitle="Build multi-step request chains with conditions and delays"
+    @update:visible="emit('update:visible', $event)"
   >
     <div class="modal-toolbar" style="margin-bottom: 12px">
       <el-button size="small" :icon="Plus" @click="addStep('request')">
@@ -256,5 +257,5 @@ async function runFlow() {
         </div>
       </div>
     </div>
-  </el-dialog>
+  </InlinePageContainer>
 </template>

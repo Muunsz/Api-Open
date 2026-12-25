@@ -145,11 +145,16 @@ export function downloadLinuxLauncherScript(appUrl = window.location.origin) {
 }
 
 export function downloadDesktopEditionScript(
-  _edition: 'electron',
+  edition: 'electron' | 'tauri',
   os: 'win' | 'mac' | 'linux',
   appUrl = window.location.origin,
 ): string {
   const repoUrl = 'https://github.com/Muunsz/Api-Open.git';
+  const isRust = edition === 'tauri';
+  const editionLabel = isRust ? 'Rust' : 'Electron';
+  const runCmd = isRust
+    ? 'npm install && npm run build:web && cd apps/desktop-rust && cargo run --release'
+    : 'npm install && npm run start --workspace=@api-open/desktop';
 
   if (os === 'win') {
     const script = [
@@ -159,10 +164,10 @@ export function downloadDesktopEditionScript(
       `  git clone ${repoUrl} Api-Open`,
       ')',
       'cd Api-Open',
-      'npm install && npm run start --workspace=@api-open/desktop',
+      runCmd,
       'pause',
     ].join('\r\n');
-    const fileName = 'Api-Open-Electron-Windows.bat';
+    const fileName = `Api-Open-${editionLabel}-Windows.bat`;
     downloadBlobFile(script, fileName, 'application/bat');
     return fileName;
   }
@@ -174,12 +179,12 @@ export function downloadDesktopEditionScript(
     `  git clone "${repoUrl}" Api-Open`,
     'fi',
     'cd Api-Open || exit 1',
-    'npm install && npm run start --workspace=@api-open/desktop',
+    runCmd,
   ].join('\n');
 
   const ext = os === 'mac' ? 'command' : 'sh';
   const label = os === 'mac' ? 'macOS' : 'Linux';
-  const fileName = `Api-Open-Electron-${label}.${ext}`;
+  const fileName = `Api-Open-${editionLabel}-${label}.${ext}`;
   downloadBlobFile(
     script,
     fileName,

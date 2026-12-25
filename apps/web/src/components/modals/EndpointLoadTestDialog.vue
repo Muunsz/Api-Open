@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InlinePageContainer from '../InlinePageContainer.vue';
 import { computed, ref, watch } from 'vue';
 import { VideoPlay, CircleClose } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
@@ -175,11 +176,11 @@ async function startSpamTest() {
 </script>
 
 <template>
-  <el-dialog
-    :model-value="visible"
+  <InlinePageContainer
+    :visible="visible"
     title="Endpoint Spam &amp; Load Tester"
-    width="min(95vw, 760px)"
-    @update:model-value="emit('update:visible', $event)"
+    subtitle="Benchmark endpoint latency, RPS, and error rate under concurrent load"
+    @update:visible="emit('update:visible', $event)"
   >
     <div style="display: flex; flex-direction: column; gap: 12px">
       <div style="display: flex; gap: 8px; align-items: center">
@@ -288,5 +289,5 @@ async function startSpamTest() {
         <div v-for="(e, i) in recentErrors" :key="i">• {{ e }}</div>
       </div>
     </div>
-  </el-dialog>
+  </InlinePageContainer>
 </template>

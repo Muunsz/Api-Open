@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InlinePageContainer from '../InlinePageContainer.vue';
 import { computed, ref } from 'vue';
 import type { HttpMethod } from '@api-open/shared';
 import { CopyDocument, Delete, Refresh, Upload } from '@element-plus/icons-vue';
@@ -67,11 +68,11 @@ function openCapturedInTab(entry: (typeof entries.value)[number]) {
 </script>
 
 <template>
-  <el-dialog
-    :model-value="visible"
+  <InlinePageContainer
+    :visible="visible"
     title="Proxy Recorder / HTTP Traffic Sniffer"
-    width="min(95vw, 820px)"
-    @update:model-value="emit('update:visible', $event)"
+    subtitle="Intercept, inspect, and replay HTTP requests through a proxy session"
+    @update:visible="emit('update:visible', $event)"
   >
     <div style="display: flex; flex-direction: column; gap: 10px">
       <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
@@ -130,5 +131,5 @@ function openCapturedInTab(entry: (typeof entries.value)[number]) {
         </div>
       </div>
     </div>
-  </el-dialog>
+  </InlinePageContainer>
 </template>

@@ -6,6 +6,14 @@ import { useConsoleStore } from '../stores/console';
 import { useSettingsStore } from '../stores/settings';
 import { useWorkspaceStore } from '../stores/workspace';
 
+defineProps<{
+  cookiesActive?: boolean;
+  base64Active?: boolean;
+  consoleActive?: boolean;
+  terminalActive?: boolean;
+  supportActive?: boolean;
+}>();
+
 defineEmits<{
   (e: 'open-cookies'): void;
   (e: 'open-base64'): void;
@@ -71,6 +79,7 @@ const isResponseHorizontal = computed(
       <button
         type="button"
         class="footer-btn"
+        :class="{ active: cookiesActive }"
         title="Manage Cookies"
         @click="$emit('open-cookies')"
       >
@@ -79,6 +88,7 @@ const isResponseHorizontal = computed(
       <button
         type="button"
         class="footer-btn"
+        :class="{ active: base64Active }"
         title="Base64 to Image Converter"
         @click="$emit('open-base64')"
       >
@@ -88,6 +98,7 @@ const isResponseHorizontal = computed(
       <button
         type="button"
         class="footer-btn"
+        :class="{ active: consoleActive }"
         title="Toggle Console"
         @click="$emit('toggle-console')"
       >
@@ -101,6 +112,7 @@ const isResponseHorizontal = computed(
       <button
         type="button"
         class="footer-btn"
+        :class="{ active: terminalActive }"
         title="Toggle Terminal"
         @click="$emit('toggle-terminal')"
       >
@@ -173,29 +185,42 @@ const isResponseHorizontal = computed(
 .footer-btn {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   background: transparent;
-  border: none;
-  padding: 2px 6px;
-  border-radius: 4px;
+  border: 1px solid transparent;
+  padding: 3px 8px;
+  border-radius: 6px;
   color: var(--ao-text-muted);
   cursor: pointer;
   font-size: 11.5px;
   line-height: 1;
+  transition:
+    color 0.15s ease,
+    background-color 0.15s ease,
+    border-color 0.15s ease;
 }
 .footer-btn:hover {
   color: var(--ao-text);
   background: var(--ao-hover);
+  border-color: var(--ao-border);
+}
+.footer-btn.active {
+  color: var(--ao-accent);
+  background: color-mix(in srgb, var(--ao-accent) 12%, transparent);
+  border-color: color-mix(in srgb, var(--ao-accent) 35%, transparent);
+  font-weight: 600;
 }
 .footer-status {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
+  font-size: 11.5px;
 }
 .status-dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: #10b981;
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.65);
 }
 </style>

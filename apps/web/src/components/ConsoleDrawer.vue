@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SplitBottomContainer from './SplitBottomContainer.vue';
 import { ref, watch } from 'vue';
 import { useConsoleStore } from '../stores/console';
 
@@ -57,22 +58,12 @@ function toggleConsoleDrawerMaximize() {
 </script>
 
 <template>
-  <el-drawer
-    :model-value="visible"
-    direction="btt"
-    :size="`${consoleDrawerHeight}px`"
-    class="console-drawer"
-    @update:model-value="emit('update:visible', $event)"
+  <SplitBottomContainer
+    :visible="visible"
+    title="Console & Email Logs"
+    :initial-height="280"
+    @update:visible="emit('update:visible', $event)"
   >
-    <template #header="{ titleId, titleClass }">
-      <div
-        class="console-drawer-resizer"
-        title="Drag up or down to resize (double-click to expand)"
-        @mousedown="startConsoleDrawerResize"
-        @dblclick="toggleConsoleDrawerMaximize"
-      />
-      <span :id="titleId" :class="titleClass">Console &amp; Email Logs</span>
-    </template>
 
     <el-tabs>
       <el-tab-pane :label="`Activity & HTTP (${consoleStore.logs.length})`">
@@ -182,7 +173,7 @@ function toggleConsoleDrawerMaximize() {
         <el-empty v-else description="No email logs yet" :image-size="48" />
       </el-tab-pane>
     </el-tabs>
-  </el-drawer>
+  </SplitBottomContainer>
 </template>
 
 <style scoped>

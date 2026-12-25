@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InlinePageContainer from '../InlinePageContainer.vue';
 import { computed, ref } from 'vue';
 import { ElMessage } from 'element-plus';
 import { useTabsStore } from '../../stores/tabs';
@@ -45,11 +46,11 @@ function applyQueryToTab() {
 </script>
 
 <template>
-  <el-dialog
-    :model-value="visible"
+  <InlinePageContainer
+    :visible="visible"
     title="GraphQL Schema & Visual Query Builder"
-    width="min(94vw, 720px)"
-    @update:model-value="emit('update:visible', $event)"
+    subtitle="Inspect queries and mutations and build GraphQL operations visually"
+    @update:visible="emit('update:visible', $event)"
   >
     <el-tabs @tab-change="(n: string | number) => { opType = n === 'mutations' ? 'mutation' : 'query'; selectedFields = []; }">
       <el-tab-pane name="queries" :label="`Queries (${queries.length})`">
@@ -93,5 +94,5 @@ function applyQueryToTab() {
       </div>
       <el-input :model-value="builtQuery" readonly type="textarea" :rows="5" class="code-area" />
     </div>
-  </el-dialog>
+  </InlinePageContainer>
 </template>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InlinePageContainer from '../InlinePageContainer.vue';
 import { Delete, RefreshLeft } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
 import { useWorkspaceStore } from '../../stores/workspace';
@@ -19,11 +20,11 @@ async function restore(id: string) {
 </script>
 
 <template>
-  <el-dialog
-    :model-value="visible"
+  <InlinePageContainer
+    :visible="visible"
     title="Trash / Recycle Bin"
-    width="min(94vw, 640px)"
-    @update:model-value="emit('update:visible', $event)"
+    subtitle="Restore deleted collections, requests, and environments"
+    @update:visible="emit('update:visible', $event)"
   >
     <div style="display: flex; justify-content: space-between; margin-bottom: 10px">
       <el-text size="small" type="info">
@@ -55,5 +56,5 @@ async function restore(id: string) {
         </template>
       </el-table-column>
     </el-table>
-  </el-dialog>
+  </InlinePageContainer>
 </template>

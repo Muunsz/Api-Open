@@ -679,12 +679,13 @@ onUnmounted(() => {
   flex-direction: column;
   height: 100%;
   min-height: 0;
+  padding: 10px 14px;
 }
 .request-bar {
   display: flex;
   gap: 8px;
   align-items: center;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
 }
 .realtime-grid {
   display: grid;
@@ -696,8 +697,10 @@ onUnmounted(() => {
 .realtime-card {
   display: flex;
   flex-direction: column;
-  padding: 12px;
-  background: var(--ao-surface);
+  padding: 14px 16px;
+  border: 1px solid var(--ao-border);
+  border-radius: 12px;
+  background: var(--ao-surface-2);
   min-height: 0;
 }
 .realtime-head {
@@ -705,7 +708,7 @@ onUnmounted(() => {
   justify-content: space-between;
   align-items: center;
   font-weight: 600;
-  margin-bottom: 8px;
+  margin-bottom: 10px;
 }
 .realtime-logs {
   flex: 1;
@@ -715,8 +718,8 @@ onUnmounted(() => {
   gap: 6px;
 }
 .realtime-log-row {
-  padding: 6px 8px;
-  border-radius: 6px;
+  padding: 8px 10px;
+  border-radius: 8px;
   border: 1px solid var(--ao-border);
   background: var(--ao-code-bg);
   font-size: 12px;

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InlinePageContainer from '../InlinePageContainer.vue';
 import { ref } from 'vue';
 import { Delete, Plus, VideoPlay } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
@@ -83,11 +84,11 @@ function generateMockAndOpen(rawSchema: string, name: string) {
 </script>
 
 <template>
-  <el-dialog
-    :model-value="visible"
+  <InlinePageContainer
+    :visible="visible"
     title="Data Schemas & Reusable DTO Models"
-    width="min(94vw, 760px)"
-    @update:model-value="emit('update:visible', $event)"
+    subtitle="Define and reuse JSON schemas across your workspace"
+    @update:visible="emit('update:visible', $event)"
   >
     <div style="display: flex; flex-direction: column; gap: 10px">
       <div style="display: flex; gap: 8px">
@@ -138,5 +139,5 @@ function generateMockAndOpen(rawSchema: string, name: string) {
         </div>
       </div>
     </div>
-  </el-dialog>
+  </InlinePageContainer>
 </template>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SplitBottomContainer from './SplitBottomContainer.vue';
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
 import { FolderOpened, Plus, Close } from '@element-plus/icons-vue';
 import { useWorkspaceStore } from '../stores/workspace';
@@ -486,21 +487,13 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <el-drawer
-    :model-value="visible"
-    direction="btt"
-    :size="`${drawerHeight}px`"
-    class="terminal-drawer"
-    @update:model-value="emit('update:visible', $event)"
+  <SplitBottomContainer
+    :visible="visible"
+    :initial-height="300"
+    @update:visible="emit('update:visible', $event)"
   >
     <template #header>
-      <div
-        class="term-resize-handle"
-        :class="{ active: isResizing }"
-        title="Drag to resize terminal height"
-        @mousedown="startResize"
-      />
-      <div class="term-header-row">
+      <div class="term-header-row" style="width: 100%">
         <div class="term-header-left">
           <span class="term-status-dot" :class="{ active: activeTab?.started || !isDesktop }" />
           <span class="term-title">&gt;_ Terminal</span>
@@ -617,7 +610,7 @@ onUnmounted(() => {
         />
       </form>
     </div>
-  </el-drawer>
+  </SplitBottomContainer>
 </template>
 
 <style scoped>

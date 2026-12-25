@@ -734,8 +734,10 @@ export const useTabsStore = defineStore('tabs', () => {
     }
   }
 
-  async function sendActiveRequest() {
-    const tab = activeTab.value;
+  async function sendActiveRequest(targetTabId?: string) {
+    const tab = targetTabId
+      ? tabs.value.find((t) => t.id === targetTabId)
+      : activeTab.value;
     if (!tab || !tab.url.trim()) return;
 
     const ws = useWorkspaceStore();
@@ -954,6 +956,15 @@ export const useTabsStore = defineStore('tabs', () => {
     }
   }
 
+  function reorderTabs(fromId: string, toId: string) {
+    if (!fromId || !toId || fromId === toId) return;
+    const fromIdx = tabs.value.findIndex((t) => t.id === fromId);
+    const toIdx = tabs.value.findIndex((t) => t.id === toId);
+    if (fromIdx === -1 || toIdx === -1) return;
+    const [moved] = tabs.value.splice(fromIdx, 1);
+    tabs.value.splice(toIdx, 0, moved);
+  }
+
   return {
     tabs,
     activeTabId,
@@ -968,6 +979,7 @@ export const useTabsStore = defineStore('tabs', () => {
     closeTabsToRight,
     closeAllTabs,
     duplicateTab,
+    reorderTabs,
     syncParamsFromUrl,
     syncPathParamsFromUrl,
     syncUrlFromParams,

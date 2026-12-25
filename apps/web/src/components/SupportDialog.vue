@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InlinePageContainer from './InlinePageContainer.vue';
 import { ArrowRight } from '@element-plus/icons-vue';
 
 defineProps<{
@@ -17,11 +18,11 @@ function openGithub() {
 </script>
 
 <template>
-  <el-dialog
-    :model-value="visible"
+  <InlinePageContainer
+    :visible="visible"
     title="Support & Resources"
-    width="min(92vw, 420px)"
-    @update:model-value="emit('update:visible', $event)"
+    subtitle="Documentation, shortcuts, and community links"
+    @update:visible="emit('update:visible', $event)"
   >
     <div class="support-list">
       <button
@@ -56,7 +57,7 @@ function openGithub() {
         <el-icon><ArrowRight /></el-icon>
       </button>
     </div>
-  </el-dialog>
+  </InlinePageContainer>
 </template>
 
 <style scoped>

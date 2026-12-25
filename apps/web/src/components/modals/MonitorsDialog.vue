@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InlinePageContainer from '../InlinePageContainer.vue';
 import { ref, watch } from 'vue';
 import { Delete, Plus, VideoPlay } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
@@ -46,11 +47,11 @@ async function createMonitor() {
 </script>
 
 <template>
-  <el-dialog
-    :model-value="visible"
+  <InlinePageContainer
+    :visible="visible"
     title="Scheduled Monitors (Cron Health Checks)"
-    width="min(94vw, 720px)"
-    @update:model-value="emit('update:visible', $event)"
+    subtitle="Schedule automated collection health checks and inspect status"
+    @update:visible="emit('update:visible', $event)"
   >
     <div class="modal-toolbar" style="margin-bottom: 12px">
       <el-input
@@ -141,5 +142,5 @@ async function createMonitor() {
         </template>
       </el-table-column>
     </el-table>
-  </el-dialog>
+  </InlinePageContainer>
 </template>

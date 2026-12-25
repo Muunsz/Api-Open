@@ -154,31 +154,120 @@ html.dark .kt-card {
 .el-popper.is-light,
 .el-select__popper.el-popper,
 .el-dropdown__popper.el-popper {
-  background: var(--ao-surface-elevated) !important;
-  background-color: var(--ao-surface-elevated) !important;
+  background: color-mix(in srgb, var(--ao-surface-elevated) 92%, transparent) !important;
+  background-color: color-mix(in srgb, var(--ao-surface-elevated) 92%, transparent) !important;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
   border: 1px solid var(--ao-border) !important;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28) !important;
+  border-radius: 12px !important;
+  box-shadow:
+    0 16px 40px rgba(0, 0, 0, 0.34),
+    0 0 0 1px rgba(255, 255, 255, 0.04) inset !important;
 }
 .el-select-dropdown {
-  background: var(--ao-surface-elevated) !important;
+  background: transparent !important;
 }
 .el-select-dropdown__list {
-  padding: 6px 0 !important;
+  padding: 6px !important;
 }
 .el-select-dropdown__item {
   height: 34px !important;
   line-height: 34px !important;
-  padding: 0 14px !important;
+  padding: 0 12px !important;
+  border-radius: 8px !important;
   display: flex !important;
   align-items: center !important;
   color: var(--ao-text) !important;
+  transition: background-color 0.12s ease;
 }
 .el-select-dropdown__item.is-hovering,
 .el-select-dropdown__item:hover {
   background-color: var(--ao-hover) !important;
 }
 .method-select-popper {
-  min-width: 124px !important;
+  min-width: 128px !important;
+}
+
+/* Tactile modern button & card polish */
+.el-button {
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease !important;
+}
+.el-card,
+.kt-card {
+  border-radius: 12px !important;
+  border-color: var(--ao-border) !important;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+}
+html.dark .el-card,
+html.dark .kt-card {
+  box-shadow:
+    0 8px 28px rgba(0, 0, 0, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+/* Global modern tables, dialogs & inputs across every page */
+.el-dialog {
+  border-radius: 12px !important;
+  border: 1px solid var(--ao-border) !important;
+  background: var(--ao-surface) !important;
+  padding: 0 !important;
+  overflow: hidden;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35) !important;
+}
+.el-dialog__header {
+  border-bottom: 1px solid var(--ao-border);
+  padding: 14px 44px 14px 20px !important;
+  margin-right: 0 !important;
+}
+.el-dialog__headerbtn {
+  top: 12px !important;
+  right: 14px !important;
+}
+.el-dialog__title {
+  font-weight: 700 !important;
+  font-size: 15px !important;
+}
+.el-dialog__body {
+  padding: 18px 20px !important;
+}
+.el-dialog__footer {
+  border-top: 1px solid var(--ao-border);
+  padding: 12px 20px !important;
+}
+
+.el-table {
+  --el-table-border-color: var(--ao-border);
+  --el-table-header-bg-color: var(--ao-surface-2);
+  --el-table-row-hover-bg-color: var(--ao-hover);
+}
+
+.el-input__wrapper,
+.el-select__wrapper,
+.el-textarea__inner {
+  border-radius: 8px !important;
+  transition:
+    box-shadow 0.16s ease,
+    border-color 0.16s ease !important;
+}
+
+.el-drawer {
+  background: var(--ao-surface) !important;
+  border-color: var(--ao-border) !important;
+}
+.el-drawer__header {
+  border-bottom: 1px solid var(--ao-border);
+  padding: 14px 18px !important;
+  margin-bottom: 0 !important;
+}
+.el-drawer__title {
+  font-weight: 700 !important;
+  font-size: 14.5px !important;
+}
+.el-tag {
+  border-radius: 6px !important;
+  font-weight: 600;
 }
 
 /* Borderless seamless inputs inside Element Plus tables */
@@ -195,6 +284,6 @@ html.dark .kt-card {
 }
 
 .tree-node-dropdown-menu {
-  max-height: min(65vh, 420px);
+  max-height: min(82vh, 620px);
   overflow-y: auto;
 }

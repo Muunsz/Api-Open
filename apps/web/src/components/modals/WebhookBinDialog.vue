@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InlinePageContainer from '../InlinePageContainer.vue';
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { CopyDocument, Delete, Refresh } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
@@ -73,11 +74,11 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <el-dialog
-    :model-value="visible"
+  <InlinePageContainer
+    :visible="visible"
     title="Webhook Receiver / Request Bin"
-    width="min(94vw, 760px)"
-    @update:model-value="emit('update:visible', $event)"
+    subtitle="Capture and inspect incoming webhook payloads in real time"
+    @update:visible="emit('update:visible', $event)"
   >
     <div style="display: flex; gap: 8px; margin-bottom: 12px; align-items: center">
       <el-input :model-value="webhookUrl" readonly size="small" style="flex: 1" />
@@ -102,5 +103,5 @@ onUnmounted(() => {
         <div v-else style="font-size: 12px; opacity: 0.6">(Empty body)</div>
       </div>
     </div>
-  </el-dialog>
+  </InlinePageContainer>
 </template>

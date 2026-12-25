@@ -1,48 +1,70 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, nextTick, onMounted, ref } from "vue";
 import {
   ArrowDown,
   Bell,
+  Check,
   Delete,
   Download,
   Edit,
+  FolderOpened,
   Menu,
   Moon,
   Search,
   Setting,
   Sunny,
-} from '@element-plus/icons-vue';
-import { ElMessage, ElMessageBox } from 'element-plus';
-import { resolveImageProxyUrl } from '../services/proxyService';
-import { useConsoleStore } from '../stores/console';
-import { useSettingsStore } from '../stores/settings';
-import { useWorkspaceStore } from '../stores/workspace';
-import type { ClientProtocol, NotificationTab } from '../types/app';
+} from "@element-plus/icons-vue";
+import { ElMessage, ElMessageBox } from "element-plus";
+import { resolveImageProxyUrl } from "../services/proxyService";
+import { useConsoleStore } from "../stores/console";
+import { useSettingsStore } from "../stores/settings";
+import { useWorkspaceStore } from "../stores/workspace";
+import type { ClientProtocol, NotificationTab } from "../types/app";
 
 defineProps<{
   protocol: ClientProtocol;
 }>();
 
 const emit = defineEmits<{
-  (e: 'update:protocol', val: ClientProtocol): void;
-  (e: 'open-mobile-sidebar'): void;
-  (e: 'open-search'): void;
-  (e: 'open-download-app'): void;
-  (e: 'open-env-dialog', envId?: string): void;
-  (e: 'open-settings', tab: 'layout' | 'profile'): void;
-  (e: 'open-overview'): void;
-  (e: 'open-team'): void;
-  (e: 'open-set-password'): void;
-  (e: 'open-variables'): void;
-  (e: 'open-console'): void;
-  (e: 'open-auth'): void;
+  (e: "update:protocol", val: ClientProtocol): void;
+  (e: "open-mobile-sidebar"): void;
+  (e: "open-search"): void;
+  (e: "open-download-app"): void;
+  (e: "open-env-dialog", envId?: string): void;
+  (e: "open-settings", tab: "layout" | "profile"): void;
+  (e: "open-overview"): void;
+  (e: "open-team"): void;
+  (e: "open-set-password"): void;
+  (e: "open-variables"): void;
+  (e: "open-console"): void;
+  (e: "open-auth"): void;
 }>();
 
 const ws = useWorkspaceStore();
 const settings = useSettingsStore();
 const consoleStore = useConsoleStore();
 
-const quickNewWorkspaceName = ref('');
+const quickNewWorkspaceName = ref("");
+const wsPopoverOpen = ref(false);
+const wsFilter = ref("");
+
+const activeWorkspaceName = computed(
+  () =>
+    ws.workspaces.find((w) => w.id === ws.activeWorkspaceId)?.name ??
+    "Workspace",
+);
+
+const filteredWorkspaces = computed(() => {
+  const q = wsFilter.value.trim().toLowerCase();
+  if (!q) return ws.workspaces;
+  return ws.workspaces.filter((w) => w.name.toLowerCase().includes(q));
+});
+
+function selectWorkspace(id: string) {
+  ws.activeWorkspaceId = id;
+  ws.loadWorkspaceData(id);
+  wsPopoverOpen.value = false;
+}
 const desktopBridge = (
   window as unknown as {
     apiOpenDesktop?: {
@@ -52,19 +74,121 @@ const desktopBridge = (
   }
 ).apiOpenDesktop;
 const isDesktopApp = Boolean(desktopBridge?.isDesktop);
-const desktopAppVersion = ref('1.2.0');
+const desktopAppVersion = ref("1.2.0");
 
 onMounted(() => {
   if (isDesktopApp && desktopBridge?.getAppVersion) {
-    desktopBridge.getAppVersion().then((v) => {
-      if (v) desktopAppVersion.value = v;
-    }).catch(() => {});
+    desktopBridge
+      .getAppVersion()
+      .then((v) => {
+        if (v) desktopAppVersion.value = v;
+      })
+      .catch(() => {});
   }
 });
-const quickNewEnvName = ref('');
-const notifTab = ref<NotificationTab>('all');
-const NOTIF_SEEN_KEY = 'api-open:notif-last-seen-id';
-const lastSeenNotifId = ref(localStorage.getItem(NOTIF_SEEN_KEY) || '');
+
+type TopSectionKey = "brand" | "search" | "actions";
+const TOP_SECTION_KEY = "api-open:topbar-section-order";
+const DEFAULT_TOP_SECTIONS: TopSectionKey[] = ["brand", "search", "actions"];
+
+function loadTopSectionOrder(): TopSectionKey[] {
+  try {
+    const raw = localStorage.getItem(TOP_SECTION_KEY);
+    if (!raw) return [...DEFAULT_TOP_SECTIONS];
+    const parsed = JSON.parse(raw) as string[];
+    const valid = DEFAULT_TOP_SECTIONS.every((k) => parsed.includes(k));
+    return valid && parsed.length === 3
+      ? (parsed as TopSectionKey[])
+      : [...DEFAULT_TOP_SECTIONS];
+  } catch {
+    return [...DEFAULT_TOP_SECTIONS];
+  }
+}
+
+const topSectionOrder = ref<TopSectionKey[]>(loadTopSectionOrder());
+const draggedSection = ref<TopSectionKey | null>(null);
+let lastSectionSwapAt = 0;
+
+async function swapSectionsWithFlip(fromKey: TopSectionKey, toKey: TopSectionKey) {
+  const beforeLeft = new Map<string, number>();
+  document.querySelectorAll<HTMLElement>('[data-top-section]').forEach((node) => {
+    const k = node.dataset.topSection;
+    if (k) beforeLeft.set(k, node.getBoundingClientRect().left);
+  });
+
+  const next = [...topSectionOrder.value];
+  const fromIdx = next.indexOf(fromKey);
+  const toIdx = next.indexOf(toKey);
+  if (fromIdx === -1 || toIdx === -1) return;
+  const [moved] = next.splice(fromIdx, 1);
+  next.splice(toIdx, 0, moved);
+  topSectionOrder.value = next;
+  try {
+    localStorage.setItem(TOP_SECTION_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage errors
+  }
+
+  await nextTick();
+  document.querySelectorAll<HTMLElement>('[data-top-section]').forEach((node) => {
+    const k = node.dataset.topSection;
+    if (!k) return;
+    const prev = beforeLeft.get(k);
+    if (prev === undefined) return;
+    const dx = prev - node.getBoundingClientRect().left;
+    if (Math.abs(dx) < 1) return;
+    node.style.transition = 'none';
+    node.style.transform = `translateX(${dx}px)`;
+    void node.offsetWidth;
+    requestAnimationFrame(() => {
+      node.style.transition = 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)';
+      node.style.transform = '';
+    });
+  });
+}
+
+function onSectionPointerDown(e: MouseEvent, key: TopSectionKey) {
+  if (e.button !== 0) return;
+  const target = e.target as HTMLElement | null;
+  if (target?.closest('button, input, select, a, .el-select, .el-dropdown')) return;
+
+  const startX = e.clientX;
+  let active = false;
+
+  const onMove = (ev: MouseEvent) => {
+    if (!active && Math.abs(ev.clientX - startX) < 8) return;
+    if (!active) {
+      active = true;
+      draggedSection.value = key;
+      document.body.style.userSelect = 'none';
+      document.body.style.cursor = 'grabbing';
+    }
+    const el = document.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>('[data-top-section]');
+    const hoverKey = el?.dataset.topSection as TopSectionKey | undefined;
+    if (hoverKey && hoverKey !== key) {
+      const now = Date.now();
+      if (now - lastSectionSwapAt < 150) return;
+      lastSectionSwapAt = now;
+      void swapSectionsWithFlip(key, hoverKey);
+    }
+  };
+
+  const onUp = () => {
+    if (active) {
+      draggedSection.value = null;
+      document.body.style.userSelect = '';
+      document.body.style.cursor = '';
+    }
+    window.removeEventListener('mousemove', onMove);
+    window.removeEventListener('mouseup', onUp);
+  };
+
+  window.addEventListener('mousemove', onMove);
+  window.addEventListener('mouseup', onUp);
+}
+const notifTab = ref<NotificationTab>("all");
+const NOTIF_SEEN_KEY = "api-open:notif-last-seen-id";
+const lastSeenNotifId = ref(localStorage.getItem(NOTIF_SEEN_KEY) || "");
 
 const unreadNotifCount = computed(() => {
   const logs = consoleStore.logs;
@@ -75,7 +199,7 @@ const unreadNotifCount = computed(() => {
 });
 
 function markNotificationsRead() {
-  const latestId = consoleStore.logs[0]?.id || '';
+  const latestId = consoleStore.logs[0]?.id || "";
   if (!latestId) return;
   lastSeenNotifId.value = latestId;
   try {
@@ -94,7 +218,7 @@ const userAvatarSrc = computed(() =>
 );
 
 const filteredNotifications = computed(() => {
-  if (notifTab.value === 'all') return consoleStore.logs.slice(0, 20);
+  if (notifTab.value === "all") return consoleStore.logs.slice(0, 20);
   return consoleStore.logs
     .filter((entry) => entry.type === notifTab.value)
     .slice(0, 20);
@@ -104,11 +228,11 @@ async function handleQuickCreateWorkspace() {
   if (!quickNewWorkspaceName.value.trim()) return;
   try {
     await ws.createTeamWorkspace(quickNewWorkspaceName.value.trim());
-    quickNewWorkspaceName.value = '';
-    ElMessage.success('Workspace created');
+    quickNewWorkspaceName.value = "";
+    ElMessage.success("Workspace created");
   } catch (err) {
     ElMessage.error(
-      err instanceof Error ? err.message : 'Failed to create workspace',
+      err instanceof Error ? err.message : "Failed to create workspace",
     );
   }
 }
@@ -117,41 +241,34 @@ async function handleDeleteWorkspaceOption(id: string, name: string) {
   try {
     await ElMessageBox.confirm(
       `Delete workspace "${name}" and all its collections, environments, and history?`,
-      'Delete Workspace',
+      "Delete Workspace",
       {
-        type: 'warning',
-        confirmButtonText: 'Delete',
-        cancelButtonText: 'Cancel',
+        type: "warning",
+        confirmButtonText: "Delete",
+        cancelButtonText: "Cancel",
       },
     );
     await ws.deleteWorkspace(id);
     ElMessage.success(`Workspace "${name}" deleted`);
   } catch (err) {
-    if (err !== 'cancel' && err !== 'close') {
+    if (err !== "cancel" && err !== "close") {
       ElMessage.error(
-        err instanceof Error ? err.message : 'Failed to delete workspace',
+        err instanceof Error ? err.message : "Failed to delete workspace",
       );
     }
-  }
-}
-
-async function handleQuickCreateEnv() {
-  if (!quickNewEnvName.value.trim()) return;
-  try {
-    await ws.createEnvironment(quickNewEnvName.value.trim(), []);
-    quickNewEnvName.value = '';
-    ElMessage.success('Environment created');
-  } catch (err) {
-    ElMessage.error(
-      err instanceof Error ? err.message : 'Failed to create environment',
-    );
   }
 }
 </script>
 
 <template>
   <el-header height="auto" class="top-bar">
-    <div class="top-left">
+    <div
+      class="top-left top-bar-draggable"
+      data-top-section="brand"
+      :class="{ 'is-dragging': draggedSection === 'brand' }"
+      :style="{ order: topSectionOrder.indexOf('brand') }"
+      @mousedown="onSectionPointerDown($event, 'brand')"
+    >
       <el-button
         class="mobile-menu-btn"
         :icon="Menu"
@@ -170,36 +287,47 @@ async function handleQuickCreateEnv() {
           class="brand-full-logo"
         />
       </div>
-      <el-dropdown
-        size="small"
-        trigger="click"
-        @command="(val: ClientProtocol) => emit('update:protocol', val)"
-      >
-        <button type="button" class="protocol-badge-btn" title="Switch Protocol">
-          <span class="protocol-dot" :class="`proto-${protocol}`" />
-          <span>{{
-            protocol === 'http'
-              ? 'HTTP'
-              : protocol === 'graphql'
-                ? 'GraphQL'
-                : protocol === 'ws'
-                  ? 'WS'
-                  : 'SSE'
-          }}</span>
-          <el-icon style="font-size: 11px; opacity: 0.75"><ArrowDown /></el-icon>
-        </button>
-        <template #dropdown>
-          <el-dropdown-menu>
-            <el-dropdown-item command="http">HTTP / REST</el-dropdown-item>
-            <el-dropdown-item command="graphql">GraphQL</el-dropdown-item>
-            <el-dropdown-item command="ws">WebSocket / gRPC / MQTT</el-dropdown-item>
-            <el-dropdown-item command="sse">Server-Sent Events (SSE)</el-dropdown-item>
-          </el-dropdown-menu>
-        </template>
-      </el-dropdown>
+      <div class="protocol-segmented" role="tablist" aria-label="Protocol">
+        <el-tooltip content="HTTP / REST & GraphQL" placement="bottom">
+          <button
+            type="button"
+            class="proto-seg-btn proto-text-http"
+            :class="{ active: protocol === 'http' || protocol === 'graphql' }"
+            @click="emit('update:protocol', 'http')"
+          >
+            <span>HTTP</span>
+          </button>
+        </el-tooltip>
+        <el-tooltip content="WebSocket / gRPC / MQTT" placement="bottom">
+          <button
+            type="button"
+            class="proto-seg-btn proto-text-ws"
+            :class="{ active: protocol === 'ws' }"
+            @click="emit('update:protocol', 'ws')"
+          >
+            <span>WS</span>
+          </button>
+        </el-tooltip>
+        <el-tooltip content="Server-Sent Events (SSE)" placement="bottom">
+          <button
+            type="button"
+            class="proto-seg-btn proto-text-sse"
+            :class="{ active: protocol === 'sse' }"
+            @click="emit('update:protocol', 'sse')"
+          >
+            <span>SSE</span>
+          </button>
+        </el-tooltip>
+      </div>
     </div>
 
-    <div class="top-search-group">
+    <div
+      class="top-search-group top-bar-draggable"
+      data-top-section="search"
+      :class="{ 'is-dragging': draggedSection === 'search' }"
+      :style="{ order: topSectionOrder.indexOf('search') }"
+      @mousedown="onSectionPointerDown($event, 'search')"
+    >
       <button
         type="button"
         class="top-search-bar"
@@ -232,46 +360,82 @@ async function handleQuickCreateEnv() {
       </el-tooltip>
     </div>
 
-    <div class="top-actions">
+    <div
+      class="top-actions top-bar-draggable"
+      data-top-section="actions"
+      :class="{ 'is-dragging': draggedSection === 'actions' }"
+      :style="{ order: topSectionOrder.indexOf('actions') }"
+      @mousedown="onSectionPointerDown($event, 'actions')"
+    >
       <template v-if="ws.isAuthenticated">
-        <el-select
-          v-model="ws.activeWorkspaceId"
-          size="small"
-          class="top-select top-select-ws"
-          popper-class="top-select-popper"
-          @change="(id: string) => ws.loadWorkspaceData(id)"
+        <el-popover
+          v-model:visible="wsPopoverOpen"
+          placement="bottom-end"
+          :width="270"
+          trigger="click"
+          popper-class="top-switcher-popover"
         >
-          <template #label="{ value }">
-            <span class="top-select-label-text">
-              {{
-                ws.workspaces.find((w) => w.id === value)?.name ?? 'Workspace'
-              }}
-            </span>
+          <template #reference>
+            <button
+              type="button"
+              class="top-pill-switcher"
+              title="Switch Workspace"
+            >
+              <el-icon class="top-select-icon"><FolderOpened /></el-icon>
+              <span class="top-pill-text">{{ activeWorkspaceName }}</span>
+              <el-icon class="top-pill-caret"><ArrowDown /></el-icon>
+            </button>
           </template>
-          <el-option
-            v-for="w in ws.workspaces"
-            :key="w.id"
-            :label="w.name"
-            :value="w.id"
-          >
-            <div class="select-opt-row">
-              <span class="select-opt-name">{{ w.name }}</span>
-              <div style="display: flex; align-items: center; gap: 6px">
-                <el-tag size="small" effect="plain">{{ w.type }}</el-tag>
-                <el-button
-                  v-if="w.role === 'OWNER'"
-                  :icon="Delete"
-                  link
-                  type="danger"
-                  size="small"
-                  title="Delete Workspace"
-                  @click.stop="handleDeleteWorkspaceOption(w.id, w.name)"
-                />
-              </div>
+          <div class="switcher-pop">
+            <el-input
+              v-model="wsFilter"
+              size="small"
+              clearable
+              :prefix-icon="Search"
+              placeholder="Find workspace..."
+              class="switcher-search"
+            />
+            <div class="switcher-list">
+              <button
+                v-for="w in filteredWorkspaces"
+                :key="w.id"
+                type="button"
+                class="switcher-item"
+                :class="{ active: ws.activeWorkspaceId === w.id }"
+                @click="selectWorkspace(w.id)"
+              >
+                <span class="switcher-item-left">
+                  <el-icon
+                    v-if="ws.activeWorkspaceId === w.id"
+                    class="switcher-check"
+                    ><Check
+                  /></el-icon>
+                  <el-icon v-else style="opacity: 0.55"
+                    ><FolderOpened
+                  /></el-icon>
+                  <span class="switcher-item-name">{{ w.name }}</span>
+                </span>
+                <span class="switcher-item-right">
+                  <el-tag
+                    size="small"
+                    :type="w.type === 'TEAM' ? 'warning' : 'info'"
+                    effect="plain"
+                  >
+                    {{ w.type }}
+                  </el-tag>
+                  <el-button
+                    v-if="w.role === 'OWNER'"
+                    :icon="Delete"
+                    link
+                    type="danger"
+                    size="small"
+                    title="Delete Workspace"
+                    @click.stop="handleDeleteWorkspaceOption(w.id, w.name)"
+                  />
+                </span>
+              </button>
             </div>
-          </el-option>
-          <template #footer>
-            <div class="select-footer-box" @click.stop>
+            <div class="switcher-footer">
               <el-input
                 v-model="quickNewWorkspaceName"
                 size="small"
@@ -286,77 +450,9 @@ async function handleQuickCreateEnv() {
                 Add
               </el-button>
             </div>
-          </template>
-        </el-select>
+          </div>
+        </el-popover>
       </template>
-
-      <el-select
-        v-model="ws.activeEnvId"
-        size="small"
-        clearable
-        placeholder="No Env"
-        class="top-select top-select-env"
-        popper-class="top-select-popper"
-      >
-        <template #label="{ value }">
-          <span class="top-select-label-text">
-            {{
-              ws.environments.find((e) => e.id === value)?.name ?? 'No Env'
-            }}
-          </span>
-        </template>
-        <el-option
-          v-for="env in ws.environments"
-          :key="env.id"
-          :label="env.name"
-          :value="env.id"
-        >
-          <div class="select-opt-row">
-            <span class="select-opt-name">{{ env.name }}</span>
-            <span class="select-opt-actions">
-              <span class="select-opt-count">
-                {{ env.variables.length }} vars
-              </span>
-              <el-button
-                size="small"
-                link
-                type="primary"
-                :icon="Edit"
-                title="View & edit environment variables"
-                @click.stop="emit('open-env-dialog', env.id)"
-              />
-            </span>
-          </div>
-        </el-option>
-        <template #footer>
-          <div class="select-footer-stack" @click.stop>
-            <div class="select-footer-box">
-              <el-input
-                v-model="quickNewEnvName"
-                size="small"
-                placeholder="New environment..."
-                @keyup.enter="handleQuickCreateEnv"
-              />
-              <el-button
-                size="small"
-                type="primary"
-                @click="handleQuickCreateEnv"
-              >
-                Add
-              </el-button>
-            </div>
-            <el-button
-              size="small"
-              plain
-              style="width: 100%"
-              :icon="Edit"
-              @click="emit('open-env-dialog')"
-            >
-              View &amp; Edit Env Details
-            </el-button>
-          </div>
-        </template>
-      </el-select>
 
       <el-button
         size="small"
@@ -412,7 +508,9 @@ async function handleQuickCreateEnv() {
             :key="item.id"
             class="notif-item"
           >
-            <div style="display: flex; justify-content: space-between; gap: 6px">
+            <div
+              style="display: flex; justify-content: space-between; gap: 6px"
+            >
               <el-tag
                 size="small"
                 :type="
@@ -442,20 +540,11 @@ async function handleQuickCreateEnv() {
             <el-dropdown-item @click="emit('open-settings', 'layout')">
               App settings
             </el-dropdown-item>
-            <el-dropdown-item @click="emit('open-overview')">
-              Workspace settings &amp; overview
-            </el-dropdown-item>
             <el-dropdown-item
               v-if="ws.isAuthenticated"
               @click="emit('open-team')"
             >
               Team settings
-            </el-dropdown-item>
-            <el-dropdown-item
-              v-if="ws.isAuthenticated"
-              @click="emit('open-settings', 'profile')"
-            >
-              Account settings
             </el-dropdown-item>
           </el-dropdown-menu>
         </template>
@@ -464,13 +553,9 @@ async function handleQuickCreateEnv() {
       <template v-if="ws.isAuthenticated">
         <el-dropdown trigger="click">
           <button type="button" class="user-btn">
-            <el-avatar
-              :size="22"
-              :src="userAvatarSrc"
-              class="user-avatar"
-            >
+            <el-avatar :size="22" :src="userAvatarSrc" class="user-avatar">
               {{
-                (ws.profile?.name || ws.user?.email || 'U')
+                (ws.profile?.name || ws.user?.email || "U")
                   .slice(0, 1)
                   .toUpperCase()
               }}
@@ -485,7 +570,7 @@ async function handleQuickCreateEnv() {
               <el-dropdown-item disabled>
                 <div style="line-height: 1.3">
                   <div style="font-weight: 600">
-                    {{ ws.profile?.name || 'User' }}
+                    {{ ws.profile?.name || "User" }}
                   </div>
                   <div style="font-size: 11px; opacity: 0.7">
                     {{ ws.user?.email }}
@@ -500,12 +585,6 @@ async function handleQuickCreateEnv() {
               </el-dropdown-item>
               <el-dropdown-item @click="emit('open-set-password')">
                 Set / Change Password
-              </el-dropdown-item>
-              <el-dropdown-item @click="emit('open-variables')">
-                Local Vault &amp; Keys
-              </el-dropdown-item>
-              <el-dropdown-item @click="emit('open-console')">
-                Audit &amp; Console Logs
               </el-dropdown-item>
               <el-dropdown-item divided @click="ws.signOut()">
                 Sign Out
@@ -530,11 +609,28 @@ async function handleQuickCreateEnv() {
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 8px;
-  background: var(--ao-surface);
+  gap: 10px;
+  background: color-mix(in srgb, var(--ao-surface) 92%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--ao-border);
   padding: 8px 16px;
   min-height: 58px;
+}
+.top-bar-draggable {
+  border-radius: 10px;
+  padding: 3px 6px;
+  cursor: grab;
+  transition: opacity 0.15s ease;
+}
+.top-bar-draggable:active {
+  cursor: grabbing;
+}
+.top-bar-draggable.is-dragging {
+  opacity: 0.5;
+}
+.top-bar-draggable.is-drag-over {
+  box-shadow: inset 0 0 0 1.5px var(--ao-accent);
 }
 .top-left {
   display: flex;
@@ -560,22 +656,138 @@ async function handleQuickCreateEnv() {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
+  gap: 8px;
+}
+.top-actions :deep(.el-button.is-circle) {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+}
+.top-actions :deep(.el-badge) {
+  display: inline-flex;
+  align-items: center;
+}
+.top-pill-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--ao-border);
+  background: var(--ao-surface-elevated);
+  color: var(--ao-text);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    border-color 0.16s ease,
+    background-color 0.16s ease;
+}
+.top-pill-switcher:hover {
+  border-color: var(--ao-accent);
+  background: var(--ao-hover);
+}
+.top-pill-text {
+  max-width: 170px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.top-pill-caret {
+  font-size: 11px;
+  opacity: 0.65;
+}
+.switcher-pop {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.switcher-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.switcher-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 8px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ao-text);
+  font-size: 12.5px;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 0.14s ease;
+}
+.switcher-item:hover {
+  background: var(--ao-hover);
+}
+.switcher-item.active {
+  background: color-mix(in srgb, var(--ao-accent) 11%, transparent);
+  font-weight: 600;
+}
+.switcher-item-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
+}
+.switcher-item-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.switcher-item-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.switcher-check {
+  color: var(--ao-accent);
+  font-size: 13px;
+}
+.switcher-footer-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--ao-border);
+}
+.switcher-footer {
+  display: flex;
+  align-items: center;
   gap: 6px;
 }
-.top-select {
-  width: auto;
-  min-width: 155px;
-  max-width: 240px;
+.top-select-icon {
+  font-size: 13px;
+  color: var(--ao-text-muted);
 }
-.top-select-ws {
-  min-width: 175px;
+.env-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ao-text-muted);
+  opacity: 0.45;
+  flex-shrink: 0;
 }
-.top-select-env {
-  min-width: 145px;
+.env-status-dot.active {
+  background: #10b981;
+  opacity: 1;
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.55);
 }
 .top-select-label-text {
   display: inline-block;
   white-space: nowrap;
+  font-weight: 500;
 }
 .select-opt-row {
   display: flex;
@@ -585,7 +797,44 @@ async function handleQuickCreateEnv() {
   width: 100%;
 }
 .select-opt-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   white-space: nowrap;
+}
+.proto-dropdown-menu {
+  min-width: 260px;
+  padding: 6px !important;
+}
+.proto-opt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 3px 2px;
+}
+.proto-opt-text {
+  flex: 1;
+  min-width: 0;
+}
+.proto-opt-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ao-text);
+  line-height: 1.25;
+}
+.proto-opt-sub {
+  font-size: 11px;
+  color: var(--ao-text-muted);
+  line-height: 1.25;
+}
+.proto-check {
+  color: var(--ao-accent);
+  font-size: 14px;
+}
+.is-selected-proto {
+  background: color-mix(in srgb, var(--ao-accent) 10%, transparent) !important;
+  border-radius: 8px;
 }
 .select-opt-actions {
   display: inline-flex;
@@ -633,8 +882,11 @@ async function handleQuickCreateEnv() {
   cursor: default;
   user-select: none;
 }
-.top-search-group > :deep(.el-button) {
+.top-search-group > :deep(.el-button.is-circle) {
   flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  padding: 0;
 }
 .top-search-bar {
   display: flex;
@@ -642,14 +894,14 @@ async function handleQuickCreateEnv() {
   gap: 8px;
   min-width: 120px;
   flex: 1;
-  height: 32px;
-  padding: 0 10px;
-  border-radius: 8px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
   border: 1px solid var(--ao-border);
   background: var(--ao-surface-elevated);
   color: var(--ao-text-muted);
   cursor: pointer;
-  font-size: 13px;
+  font-size: 12.5px;
   transition:
     border-color 0.15s,
     background 0.15s;
@@ -760,22 +1012,46 @@ async function handleQuickCreateEnv() {
     flex-basis: 100%;
   }
 }
-.protocol-badge-btn {
+.protocol-segmented {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 11px;
+  gap: 2px;
+  height: 30px;
+  padding: 2px;
   border-radius: 999px;
   border: 1px solid var(--ao-border);
   background: var(--ao-surface-2);
-  color: var(--ao-text);
-  font-size: 12px;
+}
+.proto-seg-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ao-text-muted);
+  font-size: 11.5px;
   font-weight: 600;
   cursor: pointer;
-  transition: border-color 0.15s, background 0.15s;
+  transition: color 0.14s ease, background-color 0.14s ease;
 }
-.protocol-badge-btn:hover {
-  border-color: var(--ao-accent);
+.proto-seg-btn:hover {
+  color: var(--ao-text);
+}
+.proto-seg-btn.active {
+  background: var(--ao-surface);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+}
+.proto-text-http.active {
+  color: #3b82f6;
+}
+.proto-text-ws.active {
+  color: #10b981;
+}
+.proto-text-sse.active {
+  color: #f59e0b;
 }
 .protocol-dot {
   width: 7px;

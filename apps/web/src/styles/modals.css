@@ -7,7 +7,11 @@
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
-  margin-bottom: 8px;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--ao-border);
+  background: color-mix(in srgb, var(--ao-surface-2) 72%, transparent);
 }
 
 .code-area textarea {
@@ -19,15 +23,21 @@
   background: var(--ao-code-bg);
   border: 1px solid var(--ao-border);
   color: var(--ao-text);
-  border-radius: 6px;
-  padding: 12px;
-  max-height: 400px;
+  border-radius: 10px;
+  padding: 14px 16px;
+  max-height: 520px;
   font-family: Consolas, Monaco, 'Courier New', monospace;
   font-size: 12.5px;
+  line-height: 1.55;
   overflow: auto;
   margin: 0;
   white-space: pre-wrap;
   word-break: break-word;
+}
+.inline-page-body .modal-code-pre {
+  flex: 1;
+  max-height: none;
+  min-height: 240px;
 }
 
 .sidebar-toolbar {
@@ -47,16 +57,20 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 7px 9px;
-  border-radius: 6px;
+  padding: 8px 10px;
+  border-radius: 9px;
   cursor: pointer;
   border: 1px solid var(--ao-border);
   background: var(--ao-surface-elevated);
-  transition: background 0.15s;
+  transition:
+    background 0.16s ease,
+    border-color 0.16s ease,
+    transform 0.16s ease;
 }
 
 .history-item:hover {
   background: var(--ao-hover);
+  border-color: color-mix(in srgb, var(--ao-accent) 45%, var(--ao-border));
 }
 
 .history-url {
@@ -114,10 +128,16 @@
 }
 
 .download-app-card {
-  padding: 12px;
-  border-radius: 8px;
+  padding: 14px 16px;
+  border-radius: 12px;
   border: 1px solid var(--ao-border);
-  background: var(--ao-surface-2);
+  background: color-mix(in srgb, var(--ao-surface-2) 78%, var(--ao-surface));
+  transition:
+    border-color 0.18s ease,
+    box-shadow 0.18s ease;
+}
+.download-app-card:hover {
+  border-color: color-mix(in srgb, var(--ao-accent) 45%, var(--ao-border));
 }
 
 .download-app-card-title {

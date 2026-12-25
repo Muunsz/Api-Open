@@ -446,10 +446,9 @@ async function handleDeleteActiveWorkspace() {
   min-height: 0;
   overflow-y: auto;
   background: var(--ao-surface);
-  border: 1px solid var(--ao-border);
-  border-top: none;
-  border-radius: 0 0 8px 8px;
-  padding: 20px 24px;
+  border: none;
+  border-radius: 0;
+  padding: 24px 28px;
 }
 .overview-layout {
   display: grid;
@@ -502,8 +501,8 @@ async function handleDeleteActiveWorkspace() {
 .overview-readme-preview {
   background: var(--ao-code-bg);
   border: 1px solid var(--ao-border);
-  border-radius: 6px;
-  padding: 12px 14px;
+  border-radius: 10px;
+  padding: 14px 16px;
   font-size: 13px;
   line-height: 1.6;
   white-space: pre-wrap;
@@ -521,9 +520,9 @@ async function handleDeleteActiveWorkspace() {
   justify-content: space-between;
   align-items: center;
   gap: 8px;
-  padding: 10px 12px;
+  padding: 12px 14px;
   border: 1px solid var(--ao-border);
-  border-radius: 8px;
+  border-radius: 12px;
   background: var(--ao-surface-2);
 }
 .overview-col-name {
@@ -543,8 +542,9 @@ async function handleDeleteActiveWorkspace() {
   justify-content: space-between;
   align-items: center;
   gap: 10px;
-  padding: 8px 10px;
-  border-radius: 6px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--ao-border);
   background: var(--ao-surface-2);
   font-size: 12px;
 }
@@ -554,9 +554,9 @@ async function handleDeleteActiveWorkspace() {
   gap: 14px;
 }
 .overview-aside-card {
-  padding: 14px 16px;
+  padding: 16px 18px;
   border: 1px solid var(--ao-border);
-  border-radius: 8px;
+  border-radius: 12px;
   background: var(--ao-surface-2);
 }
 .overview-aside-title {

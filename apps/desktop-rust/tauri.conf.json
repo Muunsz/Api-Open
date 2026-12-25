@@ -1,0 +1,24 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Api-Open V2",
+  "version": "2.0.0",
+  "identifier": "com.apiopen.desktop.v2",
+  "build": {
+    "frontendDist": "../web/dist",
+    "devUrl": "http://localhost:9999"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Api-Open V2 (Rust)",
+        "width": 1360,
+        "height": 860,
+        "resizable": true
+      }
+    ]
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all"
+  }
+}

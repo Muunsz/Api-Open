@@ -1,33 +1,34 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
-import { ElMessage, ElMessageBox } from 'element-plus';
-import { resolveImageProxyUrl } from '../api/proxy';
-import { supabase } from '../lib/supabase';
-import { ACCENT_COLORS, useSettingsStore } from '../stores/settings';
-import { useWorkspaceStore } from '../stores/workspace';
+import InlinePageContainer from "./InlinePageContainer.vue";
+import { computed, onMounted, ref, watch } from "vue";
+import { ElMessage, ElMessageBox } from "element-plus";
+import { resolveImageProxyUrl } from "../api/proxy";
+import { supabase } from "../lib/supabase";
+import { ACCENT_COLORS, useSettingsStore } from "../stores/settings";
+import { useWorkspaceStore } from "../stores/workspace";
 
 const props = defineProps<{
   visible: boolean;
-  initialTab?: 'layout' | 'profile';
+  initialTab?: "layout" | "profile";
 }>();
 
 const emit = defineEmits<{
-  'update:visible': [value: boolean];
-  'check-updates': [];
+  "update:visible": [value: boolean];
+  "check-updates": [];
 }>();
 
 const settings = useSettingsStore();
 const ws = useWorkspaceStore();
 
-const activeTab = ref<'layout' | 'profile'>(props.initialTab ?? 'layout');
-const profileName = ref('');
-const profileAvatar = ref('');
+const activeTab = ref<"layout" | "profile">(props.initialTab ?? "layout");
+const profileName = ref("");
+const profileAvatar = ref("");
 const savingProfile = ref(false);
 const uploadingAvatar = ref(false);
 const avatarFileInput = ref<HTMLInputElement | null>(null);
-const newPassword = ref('');
+const newPassword = ref("");
 const savingPassword = ref(false);
-const newEmail = ref('');
+const newEmail = ref("");
 const savingEmail = ref(false);
 const signingOutAll = ref(false);
 const deletingAccount = ref(false);
@@ -42,24 +43,27 @@ const desktopBridge = (
   }
 ).apiOpenDesktop;
 const isDesktopApp = Boolean(desktopBridge?.isDesktop);
-const desktopAppVersion = ref('1.2.0');
+const desktopAppVersion = ref("1.2.0");
 
 onMounted(() => {
   if (isDesktopApp && desktopBridge?.getAppVersion) {
-    desktopBridge.getAppVersion().then((v) => {
-      if (v) desktopAppVersion.value = v;
-    }).catch(() => {});
+    desktopBridge
+      .getAppVersion()
+      .then((v) => {
+        if (v) desktopAppVersion.value = v;
+      })
+      .catch(() => {});
   }
 });
-const newCertHost = ref('');
-const newCertPem = ref('');
-const newKeyPem = ref('');
-const newCaPem = ref('');
-const newCertPass = ref('');
+const newCertHost = ref("");
+const newCertPem = ref("");
+const newKeyPem = ref("");
+const newCaPem = ref("");
+const newCertPass = ref("");
 
 function addClientCert() {
   if (!newCertHost.value.trim() || !newCertPem.value.trim()) {
-    ElMessage.warning('Host and Certificate PEM are required');
+    ElMessage.warning("Host and Certificate PEM are required");
     return;
   }
   settings.clientCerts.push({
@@ -69,12 +73,12 @@ function addClientCert() {
     caPem: newCaPem.value.trim() || undefined,
     passphrase: newCertPass.value || undefined,
   });
-  newCertHost.value = '';
-  newCertPem.value = '';
-  newKeyPem.value = '';
-  newCaPem.value = '';
-  newCertPass.value = '';
-  ElMessage.success('Client certificate added');
+  newCertHost.value = "";
+  newCertPem.value = "";
+  newKeyPem.value = "";
+  newCaPem.value = "";
+  newCertPass.value = "";
+  ElMessage.success("Client certificate added");
 }
 
 const displayedAvatarUrl = computed(() =>
@@ -89,9 +93,9 @@ watch(
   () => props.visible,
   (open) => {
     if (open) {
-      activeTab.value = props.initialTab ?? 'layout';
-      profileName.value = ws.profile?.name ?? '';
-      profileAvatar.value = ws.profile?.avatarUrl ?? '';
+      activeTab.value = props.initialTab ?? "layout";
+      profileName.value = ws.profile?.name ?? "";
+      profileAvatar.value = ws.profile?.avatarUrl ?? "";
     }
   },
 );
@@ -103,9 +107,11 @@ async function saveProfile() {
       name: profileName.value,
       avatarUrl: profileAvatar.value,
     });
-    ElMessage.success('Profile updated');
+    ElMessage.success("Profile updated");
   } catch (err) {
-    ElMessage.error(err instanceof Error ? err.message : 'Failed to update profile');
+    ElMessage.error(
+      err instanceof Error ? err.message : "Failed to update profile",
+    );
   } finally {
     savingProfile.value = false;
   }
@@ -120,21 +126,21 @@ function resizeImageToDataUrl(file: File, maxSize = 256): Promise<string> {
         const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
         const width = Math.max(1, Math.round(img.width * scale));
         const height = Math.max(1, Math.round(img.height * scale));
-        const canvas = document.createElement('canvas');
+        const canvas = document.createElement("canvas");
         canvas.width = width;
         canvas.height = height;
-        const ctx = canvas.getContext('2d');
+        const ctx = canvas.getContext("2d");
         if (!ctx) {
           resolve(String(reader.result));
           return;
         }
         ctx.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL('image/webp', 0.85));
+        resolve(canvas.toDataURL("image/webp", 0.85));
       };
       img.onerror = () => resolve(String(reader.result));
       img.src = String(reader.result);
     };
-    reader.onerror = () => reject(new Error('Failed to read image file'));
+    reader.onerror = () => reject(new Error("Failed to read image file"));
     reader.readAsDataURL(file);
   });
 }
@@ -144,27 +150,27 @@ async function handleAvatarUpload(e: Event) {
   const file = input.files?.[0];
   if (!file || !ws.user) return;
 
-  if (!file.type.startsWith('image/')) {
-    ElMessage.warning('Please select an image file');
+  if (!file.type.startsWith("image/")) {
+    ElMessage.warning("Please select an image file");
     return;
   }
   if (file.size > 2 * 1024 * 1024) {
-    ElMessage.warning('Max image size is 2 MB');
+    ElMessage.warning("Max image size is 2 MB");
     return;
   }
 
   uploadingAvatar.value = true;
   try {
-    let uploadedUrl = '';
+    let uploadedUrl = "";
     if (supabase) {
       try {
-        const ext = file.name.split('.').pop() || 'png';
+        const ext = file.name.split(".").pop() || "png";
         const path = `${ws.user.id}/avatar-${Date.now()}.${ext}`;
         const { error } = await supabase.storage
-          .from('avatars')
+          .from("avatars")
           .upload(path, file, { upsert: true });
         if (!error) {
-          const { data } = supabase.storage.from('avatars').getPublicUrl(path);
+          const { data } = supabase.storage.from("avatars").getPublicUrl(path);
           uploadedUrl = data.publicUrl;
         }
       } catch {
@@ -181,27 +187,29 @@ async function handleAvatarUpload(e: Event) {
       name: profileName.value,
       avatarUrl: profileAvatar.value,
     });
-    ElMessage.success('Avatar uploaded & saved');
+    ElMessage.success("Avatar uploaded & saved");
   } catch (err) {
-    ElMessage.error(err instanceof Error ? err.message : 'Upload failed');
+    ElMessage.error(err instanceof Error ? err.message : "Upload failed");
   } finally {
     uploadingAvatar.value = false;
-    input.value = '';
+    input.value = "";
   }
 }
 
 async function handleChangePassword() {
   if (newPassword.value.length < 6) {
-    ElMessage.warning('Password must be at least 6 characters');
+    ElMessage.warning("Password must be at least 6 characters");
     return;
   }
   savingPassword.value = true;
   try {
     await ws.updatePassword(newPassword.value);
-    newPassword.value = '';
-    ElMessage.success('Password updated');
+    newPassword.value = "";
+    ElMessage.success("Password updated");
   } catch (err) {
-    ElMessage.error(err instanceof Error ? err.message : 'Failed to update password');
+    ElMessage.error(
+      err instanceof Error ? err.message : "Failed to update password",
+    );
   } finally {
     savingPassword.value = false;
   }
@@ -210,19 +218,19 @@ async function handleChangePassword() {
 async function handleChangeEmail() {
   const email = newEmail.value.trim();
   if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    ElMessage.warning('Please enter a valid email address');
+    ElMessage.warning("Please enter a valid email address");
     return;
   }
   savingEmail.value = true;
   try {
     await ws.updateEmail(email);
-    newEmail.value = '';
+    newEmail.value = "";
     ElMessage.success(
-      'Confirmation email sent! Check your inbox to confirm the new email.',
+      "Confirmation email sent! Check your inbox to confirm the new email.",
     );
   } catch (err) {
     ElMessage.error(
-      err instanceof Error ? err.message : 'Failed to update email',
+      err instanceof Error ? err.message : "Failed to update email",
     );
   } finally {
     savingEmail.value = false;
@@ -232,9 +240,9 @@ async function handleChangeEmail() {
 async function handleSignOutAllDevices() {
   try {
     await ElMessageBox.confirm(
-      'This will sign you out from all browsers and desktop devices. Continue?',
-      'Sign Out All Devices',
-      { type: 'warning', confirmButtonText: 'Sign Out All' },
+      "This will sign you out from all browsers and desktop devices. Continue?",
+      "Sign Out All Devices",
+      { type: "warning", confirmButtonText: "Sign Out All" },
     );
   } catch {
     return;
@@ -242,11 +250,11 @@ async function handleSignOutAllDevices() {
   signingOutAll.value = true;
   try {
     await ws.signOutAllDevices();
-    emit('update:visible', false);
-    ElMessage.success('Signed out from all devices');
+    emit("update:visible", false);
+    ElMessage.success("Signed out from all devices");
   } catch (err) {
     ElMessage.error(
-      err instanceof Error ? err.message : 'Failed to sign out all devices',
+      err instanceof Error ? err.message : "Failed to sign out all devices",
     );
   } finally {
     signingOutAll.value = false;
@@ -256,12 +264,12 @@ async function handleSignOutAllDevices() {
 async function handleDeleteAccount() {
   try {
     await ElMessageBox.confirm(
-      'Permanently delete your account? This action cannot be undone.',
-      'Delete Account',
+      "Permanently delete your account? This action cannot be undone.",
+      "Delete Account",
       {
-        type: 'error',
-        confirmButtonText: 'Delete Forever',
-        confirmButtonClass: 'el-button--danger',
+        type: "error",
+        confirmButtonText: "Delete Forever",
+        confirmButtonClass: "el-button--danger",
       },
     );
   } catch {
@@ -270,11 +278,11 @@ async function handleDeleteAccount() {
   deletingAccount.value = true;
   try {
     await ws.deleteAccount();
-    emit('update:visible', false);
-    ElMessage.success('Your account has been deleted');
+    emit("update:visible", false);
+    ElMessage.success("Your account has been deleted");
   } catch (err) {
     ElMessage.error(
-      err instanceof Error ? err.message : 'Failed to delete account',
+      err instanceof Error ? err.message : "Failed to delete account",
     );
   } finally {
     deletingAccount.value = false;
@@ -283,7 +291,7 @@ async function handleDeleteAccount() {
 
 function handleCheckUpdatesClick() {
   checkingUpdates.value = true;
-  emit('check-updates');
+  emit("check-updates");
   window.setTimeout(() => {
     checkingUpdates.value = false;
   }, 1200);
@@ -291,11 +299,11 @@ function handleCheckUpdatesClick() {
 </script>
 
 <template>
-  <el-dialog
-    :model-value="visible"
+  <InlinePageContainer
+    :visible="visible"
     title="Settings & Profile"
-    width="min(94vw, 560px)"
-    @update:model-value="emit('update:visible', $event)"
+    subtitle="Configure theme, layout, proxy, certificates, and your profile"
+    @update:visible="emit('update:visible', $event)"
   >
     <el-tabs v-model="activeTab">
       <el-tab-pane label="Layout & Theme" name="layout">
@@ -325,7 +333,9 @@ function handleCheckUpdatesClick() {
 
           <el-form-item label="Request Interceptor">
             <el-radio-group v-model="settings.interceptor">
-              <el-radio-button value="proxy">Proxy (Bypass CORS)</el-radio-button>
+              <el-radio-button value="proxy"
+                >Proxy (Bypass CORS)</el-radio-button
+              >
               <el-radio-button value="browser">Browser Direct</el-radio-button>
             </el-radio-group>
           </el-form-item>
@@ -355,12 +365,17 @@ function handleCheckUpdatesClick() {
           <el-form-item label="Show Sidebar">
             <el-switch
               :model-value="!settings.sidebarHidden"
-              @update:model-value="(val: boolean) => (settings.sidebarHidden = !val)"
+              @update:model-value="
+                (val: boolean) => (settings.sidebarHidden = !val)
+              "
             />
           </el-form-item>
 
           <el-form-item
-            v-if="settings.sidebarPosition === 'left' || settings.sidebarPosition === 'right'"
+            v-if="
+              settings.sidebarPosition === 'left' ||
+              settings.sidebarPosition === 'right'
+            "
             :label="`Sidebar Width (${settings.sidebarWidth}px)`"
           >
             <el-slider
@@ -392,7 +407,9 @@ function handleCheckUpdatesClick() {
             </el-radio-group>
           </el-form-item>
 
-          <el-form-item :label="`Response Size (${settings.responseSizePercent}%)`">
+          <el-form-item
+            :label="`Response Size (${settings.responseSizePercent}%)`"
+          >
             <el-slider
               v-model="settings.responseSizePercent"
               :min="25"
@@ -411,8 +428,12 @@ function handleCheckUpdatesClick() {
           </el-form-item>
 
           <el-form-item v-if="isDesktopApp" label="Desktop App & Updates">
-            <div style="display: flex; align-items: center; gap: 10px; width: 100%">
-              <el-tag size="small" effect="plain">v{{ desktopAppVersion }}</el-tag>
+            <div
+              style="display: flex; align-items: center; gap: 10px; width: 100%"
+            >
+              <el-tag size="small" effect="plain"
+                >v{{ desktopAppVersion }}</el-tag
+              >
               <el-button
                 size="small"
                 :loading="checkingUpdates"
@@ -435,7 +456,9 @@ function handleCheckUpdatesClick() {
         <template v-if="ws.isAuthenticated">
           <div class="profile-preview">
             <el-avatar :size="56" :src="displayedAvatarUrl">
-              {{ (profileName || ws.user?.email || 'U').slice(0, 1).toUpperCase() }}
+              {{
+                (profileName || ws.user?.email || "U").slice(0, 1).toUpperCase()
+              }}
             </el-avatar>
             <div style="flex: 1">
               <div style="font-weight: 600">
@@ -558,10 +581,7 @@ function handleCheckUpdatesClick() {
             />
           </el-form-item>
           <el-form-item label="Private Key (PEM)">
-            <el-input
-              v-model="newCertPem"
-              v-show="false"
-            />
+            <el-input v-model="newCertPem" v-show="false" />
             <el-input
               v-model="newKeyPem"
               type="textarea"
@@ -585,7 +605,9 @@ function handleCheckUpdatesClick() {
           </el-button>
         </el-form>
 
-        <el-divider v-if="settings.clientCerts.length">Configured Certificates</el-divider>
+        <el-divider v-if="settings.clientCerts.length"
+          >Configured Certificates</el-divider
+        >
         <div
           v-for="(cert, idx) in settings.clientCerts"
           :key="`${cert.host}-${idx}`"
@@ -599,7 +621,9 @@ function handleCheckUpdatesClick() {
             margin-bottom: 6px;
           "
         >
-          <span><strong>{{ cert.host }}</strong></span>
+          <span
+            ><strong>{{ cert.host }}</strong></span
+          >
           <el-button
             size="small"
             type="danger"
@@ -622,15 +646,30 @@ function handleCheckUpdatesClick() {
         <el-form label-width="130px" size="small">
           <el-form-item label="AI Provider">
             <el-select v-model="settings.aiConfig.provider" style="width: 100%">
-              <el-option label="Free Local Generator (No API Key)" value="local" />
-              <el-option label="Google Gemini (BYOK Free Tier)" value="gemini" />
+              <el-option
+                label="Free Local Generator (No API Key)"
+                value="local"
+              />
+              <el-option
+                label="Google Gemini (BYOK Free Tier)"
+                value="gemini"
+              />
               <el-option label="Groq (BYOK Free Tier)" value="groq" />
-              <el-option label="OpenRouter (BYOK Free Models)" value="openrouter" />
-              <el-option label="Local Ollama (http://localhost:11434)" value="ollama" />
+              <el-option
+                label="OpenRouter (BYOK Free Models)"
+                value="openrouter"
+              />
+              <el-option
+                label="Local Ollama (http://localhost:11434)"
+                value="ollama"
+              />
             </el-select>
           </el-form-item>
           <el-form-item
-            v-if="settings.aiConfig.provider !== 'local' && settings.aiConfig.provider !== 'ollama'"
+            v-if="
+              settings.aiConfig.provider !== 'local' &&
+              settings.aiConfig.provider !== 'ollama'
+            "
             label="API Key"
           >
             <el-input
@@ -639,10 +678,19 @@ function handleCheckUpdatesClick() {
               placeholder="Stored locally in your browser"
             />
           </el-form-item>
-          <el-form-item v-if="settings.aiConfig.provider === 'ollama'" label="Ollama URL">
-            <el-input v-model="settings.aiConfig.ollamaUrl" placeholder="http://localhost:11434" />
+          <el-form-item
+            v-if="settings.aiConfig.provider === 'ollama'"
+            label="Ollama URL"
+          >
+            <el-input
+              v-model="settings.aiConfig.ollamaUrl"
+              placeholder="http://localhost:11434"
+            />
           </el-form-item>
-          <el-form-item v-if="settings.aiConfig.provider !== 'local'" label="Model (optional)">
+          <el-form-item
+            v-if="settings.aiConfig.provider !== 'local'"
+            label="Model (optional)"
+          >
             <el-input
               v-model="settings.aiConfig.model"
               placeholder="Leave blank for default free model"
@@ -660,10 +708,17 @@ function handleCheckUpdatesClick() {
             />
           </el-form-item>
           <el-form-item label="Username">
-            <el-input v-model="settings.tunnelProxy.username" placeholder="Optional" />
+            <el-input
+              v-model="settings.tunnelProxy.username"
+              placeholder="Optional"
+            />
           </el-form-item>
           <el-form-item label="Password">
-            <el-input v-model="settings.tunnelProxy.password" show-password placeholder="Optional" />
+            <el-input
+              v-model="settings.tunnelProxy.password"
+              show-password
+              placeholder="Optional"
+            />
           </el-form-item>
           <el-divider />
           <el-form-item label="Language / Bahasa">
@@ -675,7 +730,7 @@ function handleCheckUpdatesClick() {
         </el-form>
       </el-tab-pane>
     </el-tabs>
-  </el-dialog>
+  </InlinePageContainer>
 </template>
 
 <style scoped>

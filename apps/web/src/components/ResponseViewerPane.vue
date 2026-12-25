@@ -1,31 +1,31 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, ref } from 'vue';
+import { computed, ref, watch } from "vue";
 import {
+  ArrowDown,
+  ArrowUp,
   CopyDocument,
   Delete,
   DocumentAdd,
   Download,
   Search,
-} from '@element-plus/icons-vue';
-import { ElMessage, ElMessageBox } from 'element-plus';
-import { useSettingsStore } from '../stores/settings';
-import { useTabsStore } from '../stores/tabs';
-import { useWorkspaceStore } from '../stores/workspace';
-import { aiExplainError } from '../utils/aiAssistant';
-import { validateJsonAgainstSchema } from '../utils/schemaValidator';
-import { exportResponseToHar } from '../services/exportService';
+} from "@element-plus/icons-vue";
+import { ElMessage, ElMessageBox } from "element-plus";
+import { useSettingsStore } from "../stores/settings";
+import { useTabsStore } from "../stores/tabs";
+import { useWorkspaceStore } from "../stores/workspace";
+import { aiExplainError } from "../utils/aiAssistant";
+import { validateJsonAgainstSchema } from "../utils/schemaValidator";
+import { exportResponseToHar } from "../services/exportService";
 import type {
   ResponseCookieItem,
   ResponseHeaderItem,
   ResponseViewMode,
-} from '../types/app';
-import JsonTreeNode from './JsonTreeNode.vue';
-
-const Base64ImageDialog = defineAsyncComponent(() => import('./modals/Base64ImageDialog.vue'));
+} from "../types/app";
+import JsonTreeNode from "./JsonTreeNode.vue";
 
 defineEmits<{
-  (e: 'copy-response'): void;
-  (e: 'download-response'): void;
+  (e: "copy-response"): void;
+  (e: "download-response"): void;
 }>();
 
 const store = useTabsStore();
@@ -33,48 +33,54 @@ const settings = useSettingsStore();
 const ws = useWorkspaceStore();
 
 const tab = computed(() => store.activeTab);
-const activeResponseTab = ref('body');
-const responseViewMode = ref<ResponseViewMode>('pretty');
-const jsonFilter = ref('');
+const activeResponseTab = ref("body");
+const responseViewMode = ref<ResponseViewMode>("pretty");
+const jsonFilter = ref("");
 const wordWrap = ref(true);
-const diffTarget = ref<string>('previous');
-const selectedSchemaId = ref('');
-const customSchemaText = ref('');
-const aiExplanation = ref('');
+const diffTarget = ref<string>("previous");
+const selectedSchemaId = ref("");
+const customSchemaText = ref("");
+const aiExplanation = ref("");
 const explainingError = ref(false);
-const base64ImageDialogVisible = ref(false);
 
 const detectedBase64ImageUrl = computed(() => {
   const res = tab.value?.response;
-  if (!res || res.isBase64) return '';
-  const body = res.body ?? '';
-  const dataUriMatch = /data:image\/[a-z0-9+.-]+;base64,[A-Za-z0-9+/=]+/i.exec(body);
+  if (!res || res.isBase64) return "";
+  const body = res.body ?? "";
+  const dataUriMatch = /data:image\/[a-z0-9+.-]+;base64,[A-Za-z0-9+/=]+/i.exec(
+    body,
+  );
   if (dataUriMatch) return dataUriMatch[0];
-  const rawMatch = /"(iVBORw0KGgo[A-Za-z0-9+/=]{20,}|\/9j\/[A-Za-z0-9+/=]{20,}|R0lGOD[A-Za-z0-9+/=]{20,}|UklGR[A-Za-z0-9+/=]{20,})"/.exec(body);
+  const rawMatch =
+    /"(iVBORw0KGgo[A-Za-z0-9+/=]{20,}|\/9j\/[A-Za-z0-9+/=]{20,}|R0lGOD[A-Za-z0-9+/=]{20,}|UklGR[A-Za-z0-9+/=]{20,})"/.exec(
+      body,
+    );
   if (rawMatch) {
     const b64 = rawMatch[1];
-    const mime = b64.startsWith('iVBORw0KGgo')
-      ? 'image/png'
-      : b64.startsWith('/9j/')
-        ? 'image/jpeg'
-        : b64.startsWith('R0lGOD')
-          ? 'image/gif'
-          : 'image/webp';
+    const mime = b64.startsWith("iVBORw0KGgo")
+      ? "image/png"
+      : b64.startsWith("/9j/")
+        ? "image/jpeg"
+        : b64.startsWith("R0lGOD")
+          ? "image/gif"
+          : "image/webp";
     return `data:${mime};base64,${b64}`;
   }
   const trimmed = body.trim();
-  if (/^(iVBORw0KGgo|\/9j\/|R0lGOD|UklGR)[A-Za-z0-9+/=\s]{20,}$/.test(trimmed)) {
-    const clean = trimmed.replace(/\s+/g, '');
-    const mime = clean.startsWith('iVBORw0KGgo')
-      ? 'image/png'
-      : clean.startsWith('/9j/')
-        ? 'image/jpeg'
-        : clean.startsWith('R0lGOD')
-          ? 'image/gif'
-          : 'image/webp';
+  if (
+    /^(iVBORw0KGgo|\/9j\/|R0lGOD|UklGR)[A-Za-z0-9+/=\s]{20,}$/.test(trimmed)
+  ) {
+    const clean = trimmed.replace(/\s+/g, "");
+    const mime = clean.startsWith("iVBORw0KGgo")
+      ? "image/png"
+      : clean.startsWith("/9j/")
+        ? "image/jpeg"
+        : clean.startsWith("R0lGOD")
+          ? "image/gif"
+          : "image/webp";
     return `data:${mime};base64,${clean}`;
   }
-  return '';
+  return "";
 });
 
 const schemaValidationResult = computed(() => {
@@ -115,39 +121,41 @@ const isPdfResponse = computed(() => {
   const res = tab.value?.response;
   if (!res?.isBase64) return false;
   const ctKey = Object.keys(res.headers).find(
-    (k) => k.toLowerCase() === 'content-type',
+    (k) => k.toLowerCase() === "content-type",
   );
-  return (ctKey ? res.headers[ctKey] : '').toLowerCase().includes('application/pdf');
+  return (ctKey ? res.headers[ctKey] : "")
+    .toLowerCase()
+    .includes("application/pdf");
 });
 
 const pdfDataUrl = computed(() =>
   isPdfResponse.value && tab.value?.response
     ? `data:application/pdf;base64,${tab.value.response.body}`
-    : '',
+    : "",
 );
 
 const isSvgResponse = computed(() => {
   const res = tab.value?.response;
   if (!res || res.isBase64) return false;
   const ctKey = Object.keys(res.headers).find(
-    (k) => k.toLowerCase() === 'content-type',
+    (k) => k.toLowerCase() === "content-type",
   );
-  const ct = (ctKey ? res.headers[ctKey] : '').toLowerCase();
-  return ct.includes('image/svg+xml') || /^\s*<svg[\s>]/i.test(res.body);
+  const ct = (ctKey ? res.headers[ctKey] : "").toLowerCase();
+  return ct.includes("image/svg+xml") || /^\s*<svg[\s>]/i.test(res.body);
 });
 
 const svgDataUrl = computed(() =>
   isSvgResponse.value && tab.value?.response
     ? `data:image/svg+xml;utf8,${encodeURIComponent(tab.value.response.body)}`
-    : '',
+    : "",
 );
 
 const diffLines = computed(() => {
   const current = formattedBody.value;
   if (!current) return [];
-  let baseline = '';
-  if (diffTarget.value === 'previous') {
-    baseline = tab.value?.previousResponse?.body ?? '';
+  let baseline = "";
+  if (diffTarget.value === "previous") {
+    baseline = tab.value?.previousResponse?.body ?? "";
     try {
       baseline = JSON.stringify(JSON.parse(baseline), null, 2);
     } catch {
@@ -155,25 +163,25 @@ const diffLines = computed(() => {
     }
   } else {
     const ex = tab.value?.examples?.find((e) => e.id === diffTarget.value);
-    baseline = ex?.body ?? '';
+    baseline = ex?.body ?? "";
     try {
       baseline = JSON.stringify(JSON.parse(baseline), null, 2);
     } catch {
       // keep raw
     }
   }
-  const aLines = baseline.split('\n');
-  const bLines = current.split('\n');
+  const aLines = baseline.split("\n");
+  const bLines = current.split("\n");
   const maxLen = Math.max(aLines.length, bLines.length);
-  const out: Array<{ type: 'same' | 'add' | 'del'; text: string }> = [];
+  const out: Array<{ type: "same" | "add" | "del"; text: string }> = [];
   for (let i = 0; i < maxLen; i++) {
     const a = aLines[i];
     const b = bLines[i];
     if (a === b) {
-      if (b !== undefined) out.push({ type: 'same', text: `  ${b}` });
+      if (b !== undefined) out.push({ type: "same", text: `  ${b}` });
     } else {
-      if (a !== undefined) out.push({ type: 'del', text: `- ${a}` });
-      if (b !== undefined) out.push({ type: 'add', text: `+ ${b}` });
+      if (a !== undefined) out.push({ type: "del", text: `- ${a}` });
+      if (b !== undefined) out.push({ type: "add", text: `+ ${b}` });
     }
   }
   return out;
@@ -181,8 +189,8 @@ const diffLines = computed(() => {
 
 const isResponseHorizontal = computed(
   () =>
-    settings.responsePosition === 'left' ||
-    settings.responsePosition === 'right',
+    settings.responsePosition === "left" ||
+    settings.responsePosition === "right",
 );
 
 const passedTestsCount = computed(
@@ -190,7 +198,7 @@ const passedTestsCount = computed(
 );
 
 function evaluateJsonPath(data: unknown, expr: string): unknown {
-  const cleaned = expr.trim().replace(/^\$\.?/, '');
+  const cleaned = expr.trim().replace(/^\$\.?/, "");
   if (!cleaned) return data;
   const tokens: Array<string | number> = [];
   const regex = /([^.[\]]+)|\[(\d+)\]/g;
@@ -202,9 +210,9 @@ function evaluateJsonPath(data: unknown, expr: string): unknown {
   let curr: unknown = data;
   for (const tok of tokens) {
     if (curr === null || curr === undefined) return undefined;
-    if (typeof tok === 'number' && Array.isArray(curr)) {
+    if (typeof tok === "number" && Array.isArray(curr)) {
       curr = curr[tok];
-    } else if (typeof curr === 'object') {
+    } else if (typeof curr === "object") {
       curr = (curr as Record<string, unknown>)[String(tok)];
     } else {
       return undefined;
@@ -217,45 +225,44 @@ const isHtmlResponse = computed(() => {
   const res = tab.value?.response;
   if (!res || res.isBase64) return false;
   const ctKey = Object.keys(res.headers).find(
-    (k) => k.toLowerCase() === 'content-type',
+    (k) => k.toLowerCase() === "content-type",
   );
-  const ct = (ctKey ? res.headers[ctKey] : '').toLowerCase();
+  const ct = (ctKey ? res.headers[ctKey] : "").toLowerCase();
   return (
-    ct.includes('text/html') ||
-    /^\s*<!doctype\s+html|^\s*<html/i.test(res.body)
+    ct.includes("text/html") || /^\s*<!doctype\s+html|^\s*<html/i.test(res.body)
   );
 });
 
 const formattedBody = computed(() => {
   const res = tab.value?.response;
-  if (!res) return '';
+  if (!res) return "";
   if (res.isBase64) return `[Binary payload: ${res.sizeBytes} bytes]`;
-  if (responseViewMode.value === 'raw') return res.body;
+  if (responseViewMode.value === "raw") return res.body;
   const q = jsonFilter.value.trim();
   try {
     const parsed = JSON.parse(res.body) as unknown;
-    if (q.startsWith('$')) {
+    if (q.startsWith("$")) {
       const result = evaluateJsonPath(parsed, q);
       return result === undefined
-        ? '// JSONPath matched nothing'
+        ? "// JSONPath matched nothing"
         : JSON.stringify(result, null, 2);
     }
     const pretty = JSON.stringify(parsed, null, 2);
     if (!q) return pretty;
     const lower = q.toLowerCase();
     const matchedLines = pretty
-      .split('\n')
+      .split("\n")
       .filter((line) => line.toLowerCase().includes(lower));
     return matchedLines.length
-      ? matchedLines.join('\n')
+      ? matchedLines.join("\n")
       : `// No lines matching "${q}"`;
   } catch {
     if (!q) return res.body;
     const lower = q.toLowerCase();
     return res.body
-      .split('\n')
+      .split("\n")
       .filter((line) => line.toLowerCase().includes(lower))
-      .join('\n');
+      .join("\n");
   }
 });
 
@@ -263,54 +270,57 @@ async function handleSaveExample() {
   if (!tab.value?.response) return;
   try {
     const { value } = await ElMessageBox.prompt(
-      'Enter example name (e.g. 200 OK - Success)',
-      'Save Response as Example',
+      "Enter example name (e.g. 200 OK - Success)",
+      "Save Response as Example",
       {
-        confirmButtonText: 'Save',
-        cancelButtonText: 'Cancel',
-        inputValue: `${tab.value.response.statusCode} ${tab.value.response.statusText}`.trim(),
+        confirmButtonText: "Save",
+        cancelButtonText: "Cancel",
+        inputValue:
+          `${tab.value.response.statusCode} ${tab.value.response.statusText}`.trim(),
       },
     );
     await store.saveResponseAsExample(value);
-    ElMessage.success('Response saved as example');
+    ElMessage.success("Response saved as example");
   } catch {
     // cancelled
   }
 }
 
-const detectedResponseToken = computed<{ path: string; value: string } | null>(() => {
-  const obj = parsedJsonBody.value;
-  if (!obj || typeof obj !== 'object') return null;
-  const candidatePaths = [
-    'token',
-    'access_token',
-    'accessToken',
-    'jwt',
-    'id_token',
-    'data.token',
-    'data.access_token',
-    'data.accessToken',
-    'result.token',
-    'result.access_token',
-  ];
-  for (const p of candidatePaths) {
-    const parts = p.split('.');
-    let cur: unknown = obj;
-    for (const part of parts) {
-      if (cur == null || typeof cur !== 'object') {
-        cur = undefined;
-        break;
+const detectedResponseToken = computed<{ path: string; value: string } | null>(
+  () => {
+    const obj = parsedJsonBody.value;
+    if (!obj || typeof obj !== "object") return null;
+    const candidatePaths = [
+      "token",
+      "access_token",
+      "accessToken",
+      "jwt",
+      "id_token",
+      "data.token",
+      "data.access_token",
+      "data.accessToken",
+      "result.token",
+      "result.access_token",
+    ];
+    for (const p of candidatePaths) {
+      const parts = p.split(".");
+      let cur: unknown = obj;
+      for (const part of parts) {
+        if (cur == null || typeof cur !== "object") {
+          cur = undefined;
+          break;
+        }
+        cur = (cur as Record<string, unknown>)[part];
       }
-      cur = (cur as Record<string, unknown>)[part];
+      if (typeof cur === "string" && cur.trim().length >= 8) {
+        return { path: p, value: cur.trim() };
+      }
     }
-    if (typeof cur === 'string' && cur.trim().length >= 8) {
-      return { path: p, value: cur.trim() };
-    }
-  }
-  return null;
-});
+    return null;
+  },
+);
 
-const tokenEnvKeyName = ref('token');
+const tokenEnvKeyName = ref("token");
 
 const autoSaveTokenEnabled = computed({
   get: () => {
@@ -322,7 +332,7 @@ const autoSaveTokenEnabled = computed({
     const s = tab.value.settings as Record<string, unknown>;
     if (val && detectedResponseToken.value) {
       s.autoExtractTokenPath = detectedResponseToken.value.path;
-      s.autoExtractEnvKey = tokenEnvKeyName.value.trim() || 'token';
+      s.autoExtractEnvKey = tokenEnvKeyName.value.trim() || "token";
       store.applyEnvUpdates({
         [String(s.autoExtractEnvKey)]: detectedResponseToken.value.value,
       });
@@ -338,41 +348,38 @@ const autoSaveTokenEnabled = computed({
 
 function saveDetectedTokenOnce() {
   if (!detectedResponseToken.value) return;
-  const key = tokenEnvKeyName.value.trim() || 'token';
+  const key = tokenEnvKeyName.value.trim() || "token";
   store.applyEnvUpdates({ [key]: detectedResponseToken.value.value });
   ElMessage.success(`Saved ${detectedResponseToken.value.path} to {{${key}}}`);
 }
 
 function escapeHtml(str: string): string {
-  return str
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+  return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
 function handleReadonlyCaretKeydown(e: KeyboardEvent) {
   if (e.ctrlKey || e.metaKey || e.altKey) {
     const k = e.key.toLowerCase();
-    if (k === 'x' || k === 'v' || k === 'z' || k === 'y') {
+    if (k === "x" || k === "v" || k === "z" || k === "y") {
       e.preventDefault();
     }
     return;
   }
   const navKeys = new Set([
-    'ArrowLeft',
-    'ArrowRight',
-    'ArrowUp',
-    'ArrowDown',
-    'Home',
-    'End',
-    'PageUp',
-    'PageDown',
-    'Shift',
-    'Control',
-    'Meta',
-    'Alt',
-    'Escape',
-    'Tab',
+    "ArrowLeft",
+    "ArrowRight",
+    "ArrowUp",
+    "ArrowDown",
+    "Home",
+    "End",
+    "PageUp",
+    "PageDown",
+    "Shift",
+    "Control",
+    "Meta",
+    "Alt",
+    "Escape",
+    "Tab",
   ]);
   if (!navKeys.has(e.key)) {
     e.preventDefault();
@@ -380,15 +387,18 @@ function handleReadonlyCaretKeydown(e: KeyboardEvent) {
 }
 
 const responseLines = computed(() => {
-  const text = formattedBody.value || '';
-  return text.split('\n');
+  const text = formattedBody.value || "";
+  return text.split("\n");
 });
 
 const highlightedResponseHtml = computed(() => {
-  const text = formattedBody.value || '';
-  if (!text) return '';
+  const text = formattedBody.value || "";
+  if (!text) return "";
   const escaped = escapeHtml(text);
-  if (parsedJsonBody.value !== undefined || responseViewMode.value === 'pretty') {
+  if (
+    parsedJsonBody.value !== undefined ||
+    responseViewMode.value === "pretty"
+  ) {
     return escaped.replace(
       /("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+-]?\d+)?)/g,
       (match) => {
@@ -396,7 +406,8 @@ const highlightedResponseHtml = computed(() => {
           if (/:$/.test(match)) return `<span class="hl-key">${match}</span>`;
           return `<span class="hl-str">${match}</span>`;
         }
-        if (/true|false/.test(match)) return `<span class="hl-bool">${match}</span>`;
+        if (/true|false/.test(match))
+          return `<span class="hl-bool">${match}</span>`;
         if (/null/.test(match)) return `<span class="hl-null">${match}</span>`;
         return `<span class="hl-num">${match}</span>`;
       },
@@ -411,16 +422,16 @@ const responseHeadersList = computed<ResponseHeaderItem[]>(() => {
 });
 
 const responseCookiesList = computed<ResponseCookieItem[]>(() => {
-  const raw = tab.value?.response?.headers?.['set-cookie'];
+  const raw = tab.value?.response?.headers?.["set-cookie"];
   if (!raw) return [];
   return raw.split(/,(?=\s*[^;=]+=[^;]+)/).map((cookieStr) => {
-    const parts = cookieStr.split(';').map((p) => p.trim());
+    const parts = cookieStr.split(";").map((p) => p.trim());
     const [nameVal, ...attrs] = parts;
-    const eqIdx = nameVal.indexOf('=');
+    const eqIdx = nameVal.indexOf("=");
     return {
       name: eqIdx >= 0 ? nameVal.slice(0, eqIdx) : nameVal,
-      value: eqIdx >= 0 ? nameVal.slice(eqIdx + 1) : '',
-      attributes: attrs.join('; '),
+      value: eqIdx >= 0 ? nameVal.slice(eqIdx + 1) : "",
+      attributes: attrs.join("; "),
     };
   });
 });
@@ -428,36 +439,36 @@ const responseCookiesList = computed<ResponseCookieItem[]>(() => {
 const isImageResponse = computed(() => {
   const headers = tab.value?.response?.headers ?? {};
   const ctKey = Object.keys(headers).find(
-    (k) => k.toLowerCase() === 'content-type',
+    (k) => k.toLowerCase() === "content-type",
   );
-  const ct = (ctKey ? headers[ctKey] : '').toLowerCase();
-  return Boolean(tab.value?.response?.isBase64 && ct.startsWith('image/'));
+  const ct = (ctKey ? headers[ctKey] : "").toLowerCase();
+  return Boolean(tab.value?.response?.isBase64 && ct.startsWith("image/"));
 });
 
 const imageDataUrl = computed(() => {
   const res = tab.value?.response;
-  if (!res) return '';
+  if (!res) return "";
   const ctKey = Object.keys(res.headers).find(
-    (k) => k.toLowerCase() === 'content-type',
+    (k) => k.toLowerCase() === "content-type",
   );
-  const rawCt = ctKey ? res.headers[ctKey] : 'image/png';
-  const mime = rawCt.split(';')[0].trim() || 'image/png';
+  const rawCt = ctKey ? res.headers[ctKey] : "image/png";
+  const mime = rawCt.split(";")[0].trim() || "image/png";
   return `data:${mime};base64,${res.body}`;
 });
 
 function statusClass(code?: number): string {
-  if (!code) return 'status-1xx';
-  if (code >= 200 && code < 300) return 'status-2xx';
-  if (code >= 300 && code < 400) return 'status-3xx';
-  if (code >= 400 && code < 500) return 'status-4xx';
-  if (code >= 500) return 'status-5xx';
-  return 'status-1xx';
+  if (!code) return "status-1xx";
+  if (code >= 200 && code < 300) return "status-2xx";
+  if (code >= 300 && code < 400) return "status-3xx";
+  if (code >= 400 && code < 500) return "status-4xx";
+  if (code >= 500) return "status-5xx";
+  return "status-1xx";
 }
 
 function durationClass(ms: number): string {
-  if (ms < 300) return 'status-2xx';
-  if (ms < 1000) return 'status-4xx';
-  return 'status-5xx';
+  if (ms < 300) return "status-2xx";
+  if (ms < 1000) return "status-4xx";
+  return "status-5xx";
 }
 
 function formatBytes(bytes: number): string {
@@ -466,13 +477,28 @@ function formatBytes(bytes: number): string {
 }
 
 const responseSectionClasses = computed(() => [
-  isResponseHorizontal.value ? 'is-horizontal' : 'is-vertical',
+  isResponseHorizontal.value ? "is-horizontal" : "is-vertical",
   tab.value?.error
-    ? 'resp-accent-error'
+    ? "resp-accent-error"
     : tab.value?.response
       ? `resp-accent-${statusClass(tab.value.response.statusCode)}`
-      : '',
+      : "",
 ]);
+const isResponseCollapsed = ref(false);
+
+watch(
+  () => [tab.value?.response, tab.value?.error],
+  ([resp, err]) => {
+    if (resp || err) {
+      isResponseCollapsed.value = false;
+    }
+  },
+);
+
+function selectResponseTab(name: string) {
+  activeResponseTab.value = name;
+  isResponseCollapsed.value = false;
+}
 </script>
 
 <template>
@@ -481,21 +507,104 @@ const responseSectionClasses = computed(() => [
     v-loading="tab.loading"
     element-loading-text="Sending request..."
     class="response-section"
-    :class="responseSectionClasses"
+    :class="[responseSectionClasses, { 'is-collapsed': isResponseCollapsed }]"
     :style="
-      isResponseHorizontal
-        ? {
-            width: `${settings.responseSizePercent}%`,
-            flex: 'none',
-          }
-        : {
-            height: `${settings.responseSizePercent}%`,
-            flex: 'none',
-          }
+      isResponseCollapsed
+        ? undefined
+        : isResponseHorizontal
+          ? {
+              width: `${settings.responseSizePercent}%`,
+              flex: 'none',
+            }
+          : {
+              height: `${settings.responseSizePercent}%`,
+              flex: 'none',
+            }
     "
   >
-    <div class="response-header">
-      <span>Response</span>
+    <div class="response-top-bar">
+      <div class="response-top-left">
+        <button
+          type="button"
+          class="response-collapse-toggle"
+          :title="isResponseCollapsed ? 'Expand Response' : 'Collapse Response'"
+          @click="isResponseCollapsed = !isResponseCollapsed"
+        >
+          <span class="response-title-label">Response</span>
+          <el-icon style="font-size: 12px; opacity: 0.7">
+            <ArrowUp v-if="isResponseCollapsed" />
+            <ArrowDown v-else />
+          </el-icon>
+        </button>
+        <span class="response-title-divider" />
+        <div class="response-tab-strip" role="tablist">
+          <button
+            type="button"
+            class="resp-tab-btn"
+            :class="{ active: activeResponseTab === 'body' }"
+            @click="selectResponseTab('body')"
+          >
+            Body
+          </button>
+          <button
+            type="button"
+            class="resp-tab-btn"
+            :class="{ active: activeResponseTab === 'headers' }"
+            @click="selectResponseTab('headers')"
+          >
+            Headers ({{ responseHeadersList.length }})
+          </button>
+          <button
+            type="button"
+            class="resp-tab-btn"
+            :class="{ active: activeResponseTab === 'cookies' }"
+            @click="selectResponseTab('cookies')"
+          >
+            Cookies ({{ responseCookiesList.length }})
+          </button>
+          <button
+            type="button"
+            class="resp-tab-btn"
+            :class="{ active: activeResponseTab === 'tests' }"
+            @click="selectResponseTab('tests')"
+          >
+            Tests ({{ passedTestsCount }}/{{ tab.testResults.length }})
+          </button>
+          <button
+            type="button"
+            class="resp-tab-btn"
+            :class="{ active: activeResponseTab === 'examples' }"
+            @click="selectResponseTab('examples')"
+          >
+            Examples ({{ (tab.examples ?? []).length }})
+          </button>
+          <button
+            type="button"
+            class="resp-tab-btn"
+            :class="{ active: activeResponseTab === 'timing' }"
+            @click="selectResponseTab('timing')"
+          >
+            Timing
+          </button>
+          <button
+            type="button"
+            class="resp-tab-btn"
+            :class="{ active: activeResponseTab === 'diff' }"
+            @click="selectResponseTab('diff')"
+          >
+            Diff
+          </button>
+          <button
+            type="button"
+            class="resp-tab-btn"
+            :class="{ active: activeResponseTab === 'schema' }"
+            @click="selectResponseTab('schema')"
+          >
+            Schema
+          </button>
+        </div>
+      </div>
+
       <div v-if="tab.response" class="response-meta">
         <span
           class="status-badge"
@@ -510,9 +619,7 @@ const responseSectionClasses = computed(() => [
         >
           {{ tab.response.durationMs }} ms
         </span>
-        <span
-          class="kt-badge kt-badge-sm kt-badge-outline kt-badge-secondary"
-        >
+        <span class="kt-badge kt-badge-sm kt-badge-outline kt-badge-secondary">
           {{ formatBytes(tab.response.sizeBytes) }}
         </span>
         <el-button
@@ -543,7 +650,7 @@ const responseSectionClasses = computed(() => [
     </div>
 
     <el-alert
-      v-if="tab.error"
+      v-if="!isResponseCollapsed && tab.error"
       :title="tab.error"
       type="error"
       show-icon
@@ -551,13 +658,16 @@ const responseSectionClasses = computed(() => [
       style="margin-bottom: 8px"
     />
 
-    <el-tabs v-model="activeResponseTab">
+    <el-tabs v-show="!isResponseCollapsed" v-model="activeResponseTab">
       <el-tab-pane label="Body" name="body">
         <template v-if="tab.response">
           <div v-if="!tab.response.isBase64" class="body-controls">
             <el-radio-group v-model="responseViewMode" size="small">
               <el-radio-button value="pretty">Pretty</el-radio-button>
-              <el-radio-button value="tree" :disabled="parsedJsonBody === undefined">
+              <el-radio-button
+                value="tree"
+                :disabled="parsedJsonBody === undefined"
+              >
                 Tree
               </el-radio-button>
               <el-radio-button value="raw">Raw</el-radio-button>
@@ -580,20 +690,14 @@ const responseSectionClasses = computed(() => [
               clearable
               style="max-width: 260px"
             />
-            <el-button
-              size="small"
-              plain
-              @click="base64ImageDialogVisible = true"
-            >
-              Base64 → Image
-            </el-button>
           </div>
           <div
             v-if="!tab.response.isBase64 && detectedResponseToken"
             class="token-extract-bar"
           >
             <span class="token-extract-label">
-              Token detected (<code>{{ detectedResponseToken.path }}</code>)
+              Token detected (<code>{{ detectedResponseToken.path }}</code
+              >)
             </span>
             <el-input
               v-model="tokenEnvKeyName"
@@ -601,8 +705,13 @@ const responseSectionClasses = computed(() => [
               placeholder="Env key"
               style="width: 110px"
             />
-            <el-button size="small" type="success" plain @click="saveDetectedTokenOnce">
-              Save to {{ `\{\{${tokenEnvKeyName || 'token'}\}\}` }}
+            <el-button
+              size="small"
+              type="success"
+              plain
+              @click="saveDetectedTokenOnce"
+            >
+              Save to {{ `\{\{${tokenEnvKeyName || "token"}\}\}` }}
             </el-button>
             <el-checkbox v-model="autoSaveTokenEnabled" size="small">
               Auto-update on Send
@@ -638,7 +747,9 @@ const responseSectionClasses = computed(() => [
             class="html-preview-frame"
           />
           <div
-            v-else-if="responseViewMode === 'tree' && parsedJsonBody !== undefined"
+            v-else-if="
+              responseViewMode === 'tree' && parsedJsonBody !== undefined
+            "
             class="response-tree-shell"
           >
             <JsonTreeNode :value="parsedJsonBody" />
@@ -649,7 +760,11 @@ const responseSectionClasses = computed(() => [
             :class="{ 'no-wrap': !wordWrap }"
           >
             <div class="response-gutter" aria-hidden="true">
-              <div v-for="n in responseLines.length" :key="n" class="response-line-num">
+              <div
+                v-for="n in responseLines.length"
+                :key="n"
+                class="response-line-num"
+              >
                 {{ n }}
               </div>
             </div>
@@ -723,7 +838,7 @@ const responseSectionClasses = computed(() => [
             class="test-result-row"
           >
             <el-tag :type="tr.passed ? 'success' : 'danger'" size="small">
-              {{ tr.passed ? 'PASS' : 'FAIL' }}
+              {{ tr.passed ? "PASS" : "FAIL" }}
             </el-tag>
             <span>{{ tr.name }}</span>
             <el-text v-if="tr.error" type="danger" size="small">
@@ -740,7 +855,7 @@ const responseSectionClasses = computed(() => [
           v-if="tab.scriptLogs.length"
           class="response-pre"
           style="margin-top: 8px"
-          >{{ tab.scriptLogs.join('\n') }}</pre
+          >{{ tab.scriptLogs.join("\n") }}</pre
         >
       </el-tab-pane>
 
@@ -752,9 +867,20 @@ const responseSectionClasses = computed(() => [
           <div
             v-for="(ex, idx) in tab.examples"
             :key="ex.id"
-            style="border: 1px solid var(--ao-border); border-radius: 6px; padding: 8px 10px"
+            style="
+              border: 1px solid var(--ao-border);
+              border-radius: 6px;
+              padding: 8px 10px;
+            "
           >
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px">
+            <div
+              style="
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                margin-bottom: 6px;
+              "
+            >
               <div style="display: flex; align-items: center; gap: 8px">
                 <span class="status-badge" :class="statusClass(ex.statusCode)">
                   {{ ex.statusCode }} {{ ex.statusText }}
@@ -769,7 +895,9 @@ const responseSectionClasses = computed(() => [
                 @click="tab.examples.splice(idx, 1)"
               />
             </div>
-            <pre class="response-pre" style="max-height: 160px">{{ ex.body }}</pre>
+            <pre class="response-pre" style="max-height: 160px">{{
+              ex.body
+            }}</pre>
           </div>
         </div>
         <el-empty
@@ -784,21 +912,48 @@ const responseSectionClasses = computed(() => [
           <div class="timing-row">
             <span>DNS Lookup</span>
             <el-progress
-              :percentage="Math.min(100, Math.round((tab.response.timing.dnsMs / Math.max(1, tab.response.timing.totalMs)) * 100))"
+              :percentage="
+                Math.min(
+                  100,
+                  Math.round(
+                    (tab.response.timing.dnsMs /
+                      Math.max(1, tab.response.timing.totalMs)) *
+                      100,
+                  ),
+                )
+              "
               :format="() => `${tab.response!.timing!.dnsMs} ms`"
             />
           </div>
           <div class="timing-row">
             <span>TCP Connect</span>
             <el-progress
-              :percentage="Math.min(100, Math.round((tab.response.timing.tcpMs / Math.max(1, tab.response.timing.totalMs)) * 100))"
+              :percentage="
+                Math.min(
+                  100,
+                  Math.round(
+                    (tab.response.timing.tcpMs /
+                      Math.max(1, tab.response.timing.totalMs)) *
+                      100,
+                  ),
+                )
+              "
               :format="() => `${tab.response!.timing!.tcpMs} ms`"
             />
           </div>
           <div class="timing-row">
             <span>TLS Handshake</span>
             <el-progress
-              :percentage="Math.min(100, Math.round((tab.response.timing.tlsMs / Math.max(1, tab.response.timing.totalMs)) * 100))"
+              :percentage="
+                Math.min(
+                  100,
+                  Math.round(
+                    (tab.response.timing.tlsMs /
+                      Math.max(1, tab.response.timing.totalMs)) *
+                      100,
+                  ),
+                )
+              "
               :format="() => `${tab.response!.timing!.tlsMs} ms`"
             />
           </div>
@@ -806,14 +961,32 @@ const responseSectionClasses = computed(() => [
             <span>Waiting (TTFB)</span>
             <el-progress
               status="success"
-              :percentage="Math.min(100, Math.round((tab.response.timing.ttfbMs / Math.max(1, tab.response.timing.totalMs)) * 100))"
+              :percentage="
+                Math.min(
+                  100,
+                  Math.round(
+                    (tab.response.timing.ttfbMs /
+                      Math.max(1, tab.response.timing.totalMs)) *
+                      100,
+                  ),
+                )
+              "
               :format="() => `${tab.response!.timing!.ttfbMs} ms`"
             />
           </div>
           <div class="timing-row">
             <span>Content Download</span>
             <el-progress
-              :percentage="Math.min(100, Math.round((tab.response.timing.downloadMs / Math.max(1, tab.response.timing.totalMs)) * 100))"
+              :percentage="
+                Math.min(
+                  100,
+                  Math.round(
+                    (tab.response.timing.downloadMs /
+                      Math.max(1, tab.response.timing.totalMs)) *
+                      100,
+                  ),
+                )
+              "
               :format="() => `${tab.response!.timing!.downloadMs} ms`"
             />
           </div>
@@ -821,13 +994,26 @@ const responseSectionClasses = computed(() => [
             <el-tag size="small" effect="plain">
               Total: {{ tab.response.timing.totalMs }} ms
             </el-tag>
-            <el-tag v-if="tab.response.timing.remoteIp" size="small" effect="plain">
+            <el-tag
+              v-if="tab.response.timing.remoteIp"
+              size="small"
+              effect="plain"
+            >
               Remote IP: {{ tab.response.timing.remoteIp }}
             </el-tag>
-            <el-tag v-if="tab.response.timing.tlsProtocol" size="small" effect="plain">
+            <el-tag
+              v-if="tab.response.timing.tlsProtocol"
+              size="small"
+              effect="plain"
+            >
               TLS: {{ tab.response.timing.tlsProtocol }}
             </el-tag>
-            <el-tag v-if="tab.response.redirectedUrl" size="small" effect="plain" type="warning">
+            <el-tag
+              v-if="tab.response.redirectedUrl"
+              size="small"
+              effect="plain"
+              type="warning"
+            >
               Redirected: {{ tab.response.redirectedUrl }}
             </el-tag>
             <el-button
@@ -838,7 +1024,11 @@ const responseSectionClasses = computed(() => [
                 exportResponseToHar({
                   method: tab.method,
                   url: tab.url,
-                  requestHeaders: Object.fromEntries(tab.headers.filter((h) => h.enabled && h.key).map((h) => [h.key, h.value])),
+                  requestHeaders: Object.fromEntries(
+                    tab.headers
+                      .filter((h) => h.enabled && h.key)
+                      .map((h) => [h.key, h.value]),
+                  ),
                   statusCode: tab.response.statusCode,
                   statusText: tab.response.statusText,
                   responseHeaders: tab.response.headers,
@@ -861,7 +1051,9 @@ const responseSectionClasses = computed(() => [
 
       <el-tab-pane label="Diff" name="diff">
         <div class="body-controls">
-          <el-text size="small" type="info">Compare current response with:</el-text>
+          <el-text size="small" type="info"
+            >Compare current response with:</el-text
+          >
           <el-select v-model="diffTarget" size="small" style="width: 240px">
             <el-option label="Previous Response" value="previous" />
             <el-option
@@ -909,7 +1101,7 @@ const responseSectionClasses = computed(() => [
           >
             {{
               schemaValidationResult.valid
-                ? 'Valid JSON Schema'
+                ? "Valid JSON Schema"
                 : `${schemaValidationResult.errors.length} Validation Error(s)`
             }}
           </el-tag>
@@ -941,28 +1133,28 @@ const responseSectionClasses = computed(() => [
           placeholder='{"type": "object", "required": ["id"]}'
           style="margin-bottom: 8px"
         />
-        <div v-if="schemaValidationResult && !schemaValidationResult.valid" style="font-size: 12px">
+        <div
+          v-if="schemaValidationResult && !schemaValidationResult.valid"
+          style="font-size: 12px"
+        >
           <div
             v-for="(err, idx) in schemaValidationResult.errors"
             :key="idx"
             style="color: var(--el-color-danger); padding: 3px 0"
           >
-            <code>{{ err.path }}</code>: {{ err.message }}
+            <code>{{ err.path }}</code
+            >: {{ err.message }}
           </div>
         </div>
       </el-tab-pane>
     </el-tabs>
-    <Base64ImageDialog
-      v-model:visible="base64ImageDialogVisible"
-      :initial-base64="detectedBase64ImageUrl"
-    />
   </div>
 </template>
 
 <style scoped>
 .response-section {
   background: var(--ao-surface);
-  padding: 8px 12px;
+  padding: 12px 16px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -971,6 +1163,26 @@ const responseSectionClasses = computed(() => [
   border-radius: 0;
   border: none;
 }
+.response-section.is-collapsed {
+  min-height: 0 !important;
+  min-width: 0 !important;
+  padding: 6px 16px;
+}
+.response-section.is-collapsed .response-top-bar {
+  margin-bottom: 0;
+  padding-bottom: 0;
+  border-bottom: none;
+}
+.response-collapse-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px;
+  border: none;
+  background: transparent;
+  color: var(--ao-text);
+  cursor: pointer;
+}
 .response-section.is-vertical {
   border-top: 1px solid var(--ao-border);
 }
@@ -978,13 +1190,68 @@ const responseSectionClasses = computed(() => [
   border-left: 1px solid var(--ao-border);
 }
 .response-section :deep(.el-tabs__header) {
-  margin: 0 0 6px;
+  display: none;
 }
-.response-section :deep(.el-tabs__item) {
-  height: 30px;
-  line-height: 30px;
-  padding: 0 10px;
-  font-size: 12.5px;
+.response-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--ao-border);
+  flex-shrink: 0;
+}
+.response-top-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+.response-title-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ao-text);
+  white-space: nowrap;
+}
+.response-title-divider {
+  width: 1px;
+  height: 16px;
+  background: var(--ao-border);
+  flex-shrink: 0;
+}
+.response-tab-strip {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.response-tab-strip::-webkit-scrollbar {
+  display: none;
+}
+.resp-tab-btn {
+  height: 26px;
+  padding: 0 9px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ao-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.14s ease;
+}
+.resp-tab-btn:hover {
+  color: var(--ao-text);
+}
+.resp-tab-btn.active {
+  color: var(--el-color-primary);
+  background: color-mix(in srgb, var(--el-color-primary) 12%, transparent);
+  font-weight: 600;
 }
 .response-section > :deep(.el-tabs) {
   display: flex;
@@ -1022,8 +1289,10 @@ const responseSectionClasses = computed(() => [
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-weight: 600;
-  margin-bottom: 8px;
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  margin-bottom: 10px;
 }
 .response-meta {
   display: flex;
@@ -1039,18 +1308,22 @@ const responseSectionClasses = computed(() => [
   flex-wrap: wrap;
   gap: 6px;
   align-items: center;
-  margin-bottom: 6px;
+  margin-bottom: 8px;
+  padding: 5px 8px;
+  border-radius: 9px;
+  border: 1px solid var(--ao-border);
+  background: color-mix(in srgb, var(--ao-surface-2) 55%, transparent);
 }
 .response-tree-shell {
   background: var(--ao-code-bg);
-  border: none;
-  border-radius: 8px;
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.14), inset 0 0 0 1px rgba(148, 163, 184, 0.08);
-  padding: 8px 10px;
+  border: 1px solid var(--ao-border);
+  border-radius: 10px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14);
+  padding: 10px 12px;
   flex: 1;
   min-height: 120px;
   overflow: auto;
-  font-family: Consolas, Monaco, 'Courier New', monospace;
+  font-family: Consolas, Monaco, "Courier New", monospace;
   font-size: 12.5px;
 }
 .response-code-shell {
@@ -1059,21 +1332,22 @@ const responseSectionClasses = computed(() => [
   min-height: 140px;
   overflow: auto;
   background: var(--ao-code-bg);
-  border: none;
-  border-radius: 8px;
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.14), inset 0 0 0 1px rgba(148, 163, 184, 0.08);
-  font-family: Consolas, Monaco, 'Courier New', monospace;
+  border: 1px solid var(--ao-border);
+  border-radius: 10px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14);
+  font-family: Consolas, Monaco, "Courier New", monospace;
   font-size: 12.5px;
   line-height: 1.55;
 }
 .response-gutter {
   flex-shrink: 0;
-  min-width: 42px;
-  padding: 6px 10px 6px 4px;
+  min-width: 44px;
+  padding: 8px 10px 8px 4px;
   text-align: right;
   color: var(--ao-text-muted);
   opacity: 0.55;
   user-select: none;
+  background: color-mix(in srgb, var(--ao-surface-2) 45%, transparent);
   border-right: 1px solid var(--ao-border);
 }
 .response-line-num {
@@ -1141,7 +1415,7 @@ const responseSectionClasses = computed(() => [
   padding: 6px 8px;
   flex: 1;
   min-height: 120px;
-  font-family: Consolas, Monaco, 'Courier New', monospace;
+  font-family: Consolas, Monaco, "Courier New", monospace;
   font-size: 12.5px;
   overflow: auto;
   margin: 0;

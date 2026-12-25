@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InlinePageContainer from './InlinePageContainer.vue';
 import { computed, ref } from 'vue';
 import type { AuthConfig, BodyConfig } from '@api-open/shared';
 import { Delete, Download, Upload, VideoPlay } from '@element-plus/icons-vue';
@@ -465,11 +466,11 @@ th{background:#1e293b}ul{margin:0;padding-left:18px}</style></head>
 </script>
 
 <template>
-  <el-dialog
-    :model-value="visible"
+  <InlinePageContainer
+    :visible="visible"
     :title="`Collection Runner: ${collectionNode?.label ?? ''}`"
-    width="min(94vw, 820px)"
-    @update:model-value="emit('update:visible', $event)"
+    subtitle="Run requests sequentially with iteration data and test assertions"
+    @update:visible="emit('update:visible', $event)"
   >
     <div class="runner-toolbar">
       <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
@@ -680,7 +681,7 @@ th{background:#1e293b}ul{margin:0;padding-left:18px}</style></head>
         </div>
       </div>
     </div>
-  </el-dialog>
+  </InlinePageContainer>
 </template>
 
 <style scoped>

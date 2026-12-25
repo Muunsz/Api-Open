@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InlinePageContainer from '../InlinePageContainer.vue';
 import { CopyDocument } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
 import { downloadBlobFile } from '../../services/exportService';
@@ -28,11 +29,11 @@ async function copyPublicDocsUrl() {
 </script>
 
 <template>
-  <el-dialog
-    :model-value="visible"
+  <InlinePageContainer
+    :visible="visible"
     :title="`API Docs: ${docsTitle}`"
-    width="min(94vw, 680px)"
-    @update:model-value="emit('update:visible', $event)"
+    subtitle="Preview, export Markdown, or share public API documentation"
+    @update:visible="emit('update:visible', $event)"
   >
     <div class="modal-toolbar">
       <el-button size="small" type="primary" @click="downloadDocsMarkdown">
@@ -48,5 +49,5 @@ async function copyPublicDocsUrl() {
       </el-button>
     </div>
     <pre class="modal-code-pre">{{ docsMarkdown }}</pre>
-  </el-dialog>
+  </InlinePageContainer>
 </template>

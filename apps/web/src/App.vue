@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import type { HttpMethod } from '@api-open/shared';
-import { FolderChecked, House, Key, Odometer, Promotion } from '@element-plus/icons-vue';
+import { Close, FolderChecked, House, Key, Odometer, Promotion } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
 import { workspaceApi } from './api/workspace';
 import AuthDialogs from './components/AuthDialogs.vue';
@@ -80,66 +80,73 @@ const clientProtocol = ref<ClientProtocol>(
 );
 const realtimeSubMode = ref<'ws' | 'sse' | 'socketio' | 'mqtt' | 'grpc'>('ws');
 
+const addingRequestCollectionId = ref<string | null>(null);
+
 async function handleAddCollectionRequest(
   col: CollectionDto,
   kind: 'http' | 'graphql' | 'grpc' | 'ws' | 'socketio' | 'mqtt' | 'sse',
 ) {
-  overviewTabActive.value = false;
-  const labelMap: Record<typeof kind, string> = {
-    http: 'New Request',
-    graphql: 'New GraphQL Request',
-    grpc: 'New gRPC Request',
-    ws: 'New WebSocket Request',
-    socketio: 'New Socket.IO Request',
-    mqtt: 'New MQTT Request',
-    sse: 'New SSE Request',
-  };
-  const reqName = labelMap[kind];
+  addingRequestCollectionId.value = col.id;
+  try {
+    overviewTabActive.value = false;
+    const labelMap: Record<typeof kind, string> = {
+      http: 'New Request',
+      graphql: 'New GraphQL Request',
+      grpc: 'New gRPC Request',
+      ws: 'New WebSocket Request',
+      socketio: 'New Socket.IO Request',
+      mqtt: 'New MQTT Request',
+      sse: 'New SSE Request',
+    };
+    const reqName = labelMap[kind];
 
-  if (kind === 'http' || kind === 'graphql') {
-    clientProtocol.value = 'http';
-    store.addTab({
-      collectionId: col.id,
-      name: reqName,
-      method: kind === 'graphql' ? 'POST' : 'GET',
-      url: '',
-      ...(kind === 'graphql'
-        ? {
-            body: {
-              mode: 'graphql',
-              graphql: {
-                query: 'query {\n  \n}',
-                variables: '{}',
-              },
-            },
-          }
-        : {}),
-    });
-    if (ws.isAuthenticated && ws.canEdit) {
-      try {
-        await store.saveActiveTab(col.id, reqName);
-      } catch {
-        // keep local tab open even if offline
-      }
-    }
-    return;
-  }
-
-  realtimeSubMode.value = kind;
-  clientProtocol.value = kind === 'sse' ? 'sse' : 'ws';
-  if (ws.isAuthenticated && ws.accessToken && ws.canEdit) {
-    try {
-      await workspaceApi.createRequest(ws.accessToken, col.id, {
+    if (kind === 'http' || kind === 'graphql') {
+      clientProtocol.value = 'http';
+      store.addTab({
+        collectionId: col.id,
         name: reqName,
-        method: 'GET',
+        method: kind === 'graphql' ? 'POST' : 'GET',
         url: '',
+        ...(kind === 'graphql'
+          ? {
+              body: {
+                mode: 'graphql',
+                graphql: {
+                  query: 'query {\n  \n}',
+                  variables: '{}',
+                },
+              },
+            }
+          : {}),
       });
-      if (ws.activeWorkspaceId) {
-        await ws.refreshCollections(ws.activeWorkspaceId);
+      if (ws.isAuthenticated && ws.canEdit) {
+        try {
+          await store.saveActiveTab(col.id, reqName);
+        } catch {
+          // keep local tab open even if offline
+        }
       }
-    } catch {
-      // ignore if offline
+      return;
     }
+
+    realtimeSubMode.value = kind;
+    clientProtocol.value = kind === 'sse' ? 'sse' : 'ws';
+    if (ws.isAuthenticated && ws.accessToken && ws.canEdit) {
+      try {
+        await workspaceApi.createRequest(ws.accessToken, col.id, {
+          name: reqName,
+          method: 'GET',
+          url: '',
+        });
+        if (ws.activeWorkspaceId) {
+          await ws.refreshCollections(ws.activeWorkspaceId);
+        }
+      } catch {
+        // ignore if offline
+      }
+    }
+  } finally {
+    addingRequestCollectionId.value = null;
   }
 }
 
@@ -946,6 +953,231 @@ function toggleSplitView() {
   }
 }
 
+const secondarySubTab = ref<'response' | 'body' | 'headers'>('response');
+
+const activeRightTool = computed<string | null>(() => {
+  if (snippetDialogVisible.value) return 'snippet';
+  if (flowsVisible.value) return 'flows';
+  if (schemasVisible.value) return 'schemas';
+  if (dbClientVisible.value) return 'db';
+  if (proxyRecorderVisible.value) return 'recorder';
+  if (toolboxVisible.value) return 'toolbox';
+  if (webhookBinVisible.value) return 'webhook';
+  if (trashVisible.value) return 'trash';
+  if (marketplaceVisible.value) return 'marketplace';
+  return null;
+});
+
+function formatSecondaryResponseBody(body: string | undefined): string {
+  if (!body) return '';
+  try {
+    return JSON.stringify(JSON.parse(body), null, 2);
+  } catch {
+    return body;
+  }
+}
+
+const draggedTabId = ref<string | null>(null);
+
+function getTabItemById(tabId: string): HTMLElement | null {
+  const node = document.querySelector<HTMLElement>(`.request-doc-tabs [data-tab-id="${tabId}"]`);
+  return node?.closest<HTMLElement>('.el-tabs__item') ?? null;
+}
+
+function onTabPointerDown(e: MouseEvent, tabId: string) {
+  if (e.button !== 0) return;
+  const target = e.target as HTMLElement | null;
+  if (target?.closest('.is-icon-close')) return;
+
+  const startX = e.clientX;
+  let lastClientX = e.clientX;
+  let active = false;
+  let currentTx = 0;
+  let pointerOffsetFromCenter = 0;
+  let isSwapping = false;
+  let autoScrollRaf: number | null = null;
+
+  const getClampedDesiredLeft = (clientX: number, width: number) => {
+    let desiredLeft = clientX - pointerOffsetFromCenter - width / 2;
+    const nav = document.querySelector<HTMLElement>('.request-doc-tabs .el-tabs__nav');
+    const scroller = document.querySelector<HTMLElement>('.request-doc-tabs .el-tabs__nav-scroll');
+    if (nav) {
+      const navRect = nav.getBoundingClientRect();
+      const sRect = scroller?.getBoundingClientRect();
+      const minLeft = sRect ? Math.max(navRect.left, sRect.left) : navRect.left;
+      const maxRight = sRect ? Math.min(navRect.right, sRect.right) : navRect.right;
+      const maxLeft = Math.max(minLeft, maxRight - width);
+      desiredLeft = Math.min(Math.max(desiredLeft, minLeft), maxLeft);
+    }
+    return desiredLeft;
+  };
+
+  const applyDraggedTransform = (clientX: number) => {
+    const item = getTabItemById(tabId);
+    if (!item) return;
+    const rect = item.getBoundingClientRect();
+    const layoutLeft = rect.left - currentTx;
+    const desiredLeft = getClampedDesiredLeft(clientX, rect.width);
+    const nextTx = desiredLeft - layoutLeft;
+    currentTx = nextTx;
+    item.style.transition = 'none';
+    item.style.transform = `translateX(${nextTx}px)`;
+  };
+
+  const swapTabsWithFlip = async (toId: string) => {
+    if (isSwapping) return;
+    isSwapping = true;
+    try {
+      const beforeLeft = new Map<string, number>();
+      document.querySelectorAll<HTMLElement>('.request-doc-tabs [data-tab-id]').forEach((node) => {
+        const id = node.dataset.tabId;
+        if (!id || id === tabId) return;
+        const item = node.closest<HTMLElement>('.el-tabs__item') ?? node;
+        beforeLeft.set(id, item.getBoundingClientRect().left);
+      });
+
+      store.reorderTabs(tabId, toId);
+      await nextTick();
+
+      // Keep the dragged tab glued to the cursor at its new DOM slot
+      applyDraggedTransform(lastClientX);
+
+      // Smoothly slide neighbor tabs into their new slots
+      document.querySelectorAll<HTMLElement>('.request-doc-tabs [data-tab-id]').forEach((node) => {
+        const id = node.dataset.tabId;
+        if (!id || id === tabId) return;
+        const item = node.closest<HTMLElement>('.el-tabs__item') ?? node;
+        const prev = beforeLeft.get(id);
+        if (prev === undefined) return;
+        const dx = prev - item.getBoundingClientRect().left;
+        if (Math.abs(dx) < 1) return;
+        item.style.transition = 'none';
+        item.style.transform = `translateX(${dx}px)`;
+        void item.offsetWidth;
+        requestAnimationFrame(() => {
+          item.style.transition = 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)';
+          item.style.transform = '';
+        });
+      });
+    } finally {
+      isSwapping = false;
+    }
+  };
+
+  const checkAndSwap = (clientX: number) => {
+    if (isSwapping) return;
+    const items = Array.from(
+      document.querySelectorAll<HTMLElement>('.request-doc-tabs .el-tabs__item'),
+    );
+    const dragIdx = items.findIndex(
+      (el) => el.querySelector<HTMLElement>('[data-tab-id]')?.dataset.tabId === tabId,
+    );
+    if (dragIdx === -1) return;
+
+    const dragWidth = items[dragIdx].getBoundingClientRect().width;
+    const desiredCenterX = getClampedDesiredLeft(clientX, dragWidth) + dragWidth / 2;
+
+    if (dragIdx > 0) {
+      const leftItem = items[dragIdx - 1];
+      const leftRect = leftItem.getBoundingClientRect();
+      const leftCenter = leftRect.left + leftRect.width / 2;
+      const leftId = leftItem.querySelector<HTMLElement>('[data-tab-id]')?.dataset.tabId;
+      if (leftId && desiredCenterX < leftCenter) {
+        void swapTabsWithFlip(leftId);
+        return;
+      }
+    }
+
+    if (dragIdx < items.length - 1) {
+      const rightItem = items[dragIdx + 1];
+      const rightRect = rightItem.getBoundingClientRect();
+      const rightCenter = rightRect.left + rightRect.width / 2;
+      const rightId = rightItem.querySelector<HTMLElement>('[data-tab-id]')?.dataset.tabId;
+      if (rightId && desiredCenterX > rightCenter) {
+        void swapTabsWithFlip(rightId);
+      }
+    }
+  };
+
+  const autoScrollStep = () => {
+    if (!active) return;
+    const scroller = document.querySelector<HTMLElement>('.request-doc-tabs .el-tabs__nav-scroll');
+    if (scroller && scroller.scrollWidth > scroller.clientWidth) {
+      const sRect = scroller.getBoundingClientRect();
+      const edgeZone = 48;
+      let scrollDelta = 0;
+
+      if (lastClientX < sRect.left + edgeZone && scroller.scrollLeft > 0) {
+        const intensity = Math.min(1, Math.max(0.15, (sRect.left + edgeZone - lastClientX) / edgeZone));
+        scrollDelta = -Math.ceil(intensity * 12);
+      } else if (
+        lastClientX > sRect.right - edgeZone &&
+        scroller.scrollLeft < scroller.scrollWidth - scroller.clientWidth
+      ) {
+        const intensity = Math.min(1, Math.max(0.15, (lastClientX - (sRect.right - edgeZone)) / edgeZone));
+        scrollDelta = Math.ceil(intensity * 12);
+      }
+
+      if (scrollDelta !== 0) {
+        scroller.scrollLeft += scrollDelta;
+        applyDraggedTransform(lastClientX);
+        checkAndSwap(lastClientX);
+      }
+    }
+    autoScrollRaf = requestAnimationFrame(autoScrollStep);
+  };
+
+  const onMove = (ev: MouseEvent) => {
+    lastClientX = ev.clientX;
+    if (!active && Math.abs(ev.clientX - startX) < 5) return;
+    if (!active) {
+      const item = getTabItemById(tabId);
+      if (!item) return;
+      const rect = item.getBoundingClientRect();
+      pointerOffsetFromCenter = startX - (rect.left + rect.width / 2);
+      active = true;
+      draggedTabId.value = tabId;
+      item.style.position = 'relative';
+      item.style.zIndex = '20';
+      item.style.pointerEvents = 'none';
+      document.body.style.userSelect = 'none';
+      document.body.style.cursor = 'grabbing';
+      autoScrollRaf = requestAnimationFrame(autoScrollStep);
+    }
+
+    applyDraggedTransform(ev.clientX);
+    checkAndSwap(ev.clientX);
+  };
+
+  const onUp = () => {
+    if (autoScrollRaf !== null) {
+      cancelAnimationFrame(autoScrollRaf);
+      autoScrollRaf = null;
+    }
+    if (active) {
+      const item = getTabItemById(tabId);
+      if (item) {
+        item.style.transition = 'transform 160ms cubic-bezier(0.22, 1, 0.36, 1)';
+        item.style.transform = '';
+        window.setTimeout(() => {
+          item.style.position = '';
+          item.style.zIndex = '';
+          item.style.pointerEvents = '';
+          item.style.transition = '';
+        }, 170);
+      }
+      draggedTabId.value = null;
+      document.body.style.userSelect = '';
+      document.body.style.cursor = '';
+    }
+    window.removeEventListener('mousemove', onMove);
+    window.removeEventListener('mouseup', onUp);
+  };
+
+  window.addEventListener('mousemove', onMove);
+  window.addEventListener('mouseup', onUp);
+}
+
 const secondaryTab = computed(() =>
   store.tabs.find((t) => t.id === secondaryTabId.value) ?? store.tabs[0],
 );
@@ -1189,13 +1421,13 @@ async function openEnvDialog(envId?: string) {
         v-model:protocol="clientProtocol"
         @open-mobile-sidebar="mobileSidebarVisible = true"
         @open-search="searchDialogVisible = true"
-        @open-download-app="downloadAppDialogVisible = true"
+        @open-download-app="downloadAppDialogVisible = !downloadAppDialogVisible"
         @open-env-dialog="openEnvDialog"
         @open-settings="openSettings"
         @open-overview="openOverviewTab"
-        @open-team="teamDialogVisible = true"
+        @open-team="teamDialogVisible = !teamDialogVisible"
         @open-set-password="setPasswordDialogVisible = true"
-        @open-variables="variablesDrawerVisible = true"
+        @open-variables="variablesDrawerVisible = !variablesDrawerVisible"
         @open-console="consoleDrawerVisible = true"
         @open-auth="authDialogVisible = true"
       />
@@ -1207,10 +1439,12 @@ async function openEnvDialog(envId?: string) {
         <WorkspaceSidebar
           ref="sidebarRef"
           :workspace-summary="workspaceSummary"
+          :adding-collection-id="addingRequestCollectionId"
+          :active-right-tool="activeRightTool"
           @add-request="handleAddCollectionRequest"
           @open-curl="curlDialogVisible = true"
           @share-request="shareActiveRequest"
-          @open-snippet="snippetDialogVisible = true"
+          @open-snippet="snippetDialogVisible = !snippetDialogVisible"
           @export-all="exportAllCollections"
           @export-all-format="handleExportAllFormat"
           @open-new-collection="newCollectionVisible = true"
@@ -1221,24 +1455,25 @@ async function openEnvDialog(envId?: string) {
           @export-format="handleExportFormat"
           @open-collection-settings="openCollectionSettings"
           @open-snapshots="openSnapshots"
-          @open-spec-viewer="specViewerVisible = true"
-          @open-monitors="monitorsVisible = true"
-          @open-flows="flowsVisible = true"
-          @open-db-client="dbClientVisible = true"
-          @open-schemas="schemasVisible = true"
-          @open-proxy-recorder="proxyRecorderVisible = true"
-          @open-git-sync="gitSyncVisible = true"
-          @open-env-dialog="openEnvDialog()"
+          @open-spec-viewer="specViewerVisible = !specViewerVisible"
+          @open-monitors="monitorsVisible = !monitorsVisible"
+          @open-flows="flowsVisible = !flowsVisible"
+          @open-db-client="dbClientVisible = !dbClientVisible"
+          @open-schemas="schemasVisible = !schemasVisible"
+          @open-proxy-recorder="proxyRecorderVisible = !proxyRecorderVisible"
+          @open-git-sync="gitSyncVisible = !gitSyncVisible"
+          @open-env-dialog="openEnvDialog"
           @open-overview="openOverviewTab"
-          @open-variables="variablesDrawerVisible = true"
+          @open-variables="variablesDrawerVisible = !variablesDrawerVisible"
           @open-auth="authDialogVisible = true"
-          @open-toolbox="toolboxVisible = true"
-          @open-webhook-bin="webhookBinVisible = true"
-          @open-trash="trashVisible = true"
-          @open-marketplace="marketplaceVisible = true"
+          @open-toolbox="toolboxVisible = !toolboxVisible"
+          @open-webhook-bin="webhookBinVisible = !webhookBinVisible"
+          @open-trash="trashVisible = !trashVisible"
+          @open-marketplace="marketplaceVisible = !marketplaceVisible"
         />
 
         <el-main v-if="tab" class="workspace">
+          <div id="workspace-inline-host" class="workspace-inline-host" />
           <RealtimePanel
             v-show="clientProtocol === 'ws' || clientProtocol === 'sse'"
             :protocol="clientProtocol === 'sse' ? 'sse' : 'ws'"
@@ -1275,11 +1510,10 @@ async function openEnvDialog(envId?: string) {
                 >
                   <template #label>
                     <span
-                      style="
-                        display: inline-flex;
-                        align-items: center;
-                        gap: 6px;
-                      "
+                      class="req-tab-label"
+                      :data-tab-id="t.id"
+                      :class="{ 'is-dragging': draggedTabId === t.id }"
+                      @mousedown="onTabPointerDown($event, t.id)"
                       @contextmenu.prevent.stop="openTabContextMenu($event, t.id)"
                     >
                       <span class="method-badge" :class="`method-${t.method}`">
@@ -1344,7 +1578,8 @@ async function openEnvDialog(envId?: string) {
               @open-team="teamDialogVisible = true"
             />
 
-            <div v-else class="request-workspace-body">
+            <div v-else class="split-workspace-row">
+              <div class="request-workspace-body">
               <div class="request-bar">
                 <el-select
                   v-model="tab.method"
@@ -1458,8 +1693,8 @@ async function openEnvDialog(envId?: string) {
               </div>
 
               <div
-                ref="splitContainerRef"
                 class="request-response-split"
+                ref="splitContainerRef"
                 :class="`split-${settings.responsePosition}`"
               >
                 <RequestEditorPane
@@ -1480,24 +1715,16 @@ async function openEnvDialog(envId?: string) {
                   @download-response="downloadActiveResponse"
                 />
               </div>
+              </div>
 
-              <div
+              <aside
                 v-if="splitViewEnabled && secondaryTab"
-                style="
-                  margin-top: 8px;
-                  padding: 10px;
-                  border: 1px solid var(--ao-border);
-                  border-radius: 8px;
-                  background: var(--ao-surface);
-                  display: flex;
-                  flex-direction: column;
-                  gap: 6px;
-                "
+                class="secondary-split-pane"
               >
-                <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px">
-                  <div style="display: flex; align-items: center; gap: 8px">
+                <div class="secondary-split-header">
+                  <div class="secondary-split-title-row">
                     <el-tag size="small" effect="plain">Split View</el-tag>
-                    <el-select v-model="secondaryTabId" size="small" style="width: 220px">
+                    <el-select v-model="secondaryTabId" size="small" style="min-width: 180px; flex: 1">
                       <el-option
                         v-for="t in store.tabs"
                         :key="t.id"
@@ -1506,25 +1733,97 @@ async function openEnvDialog(envId?: string) {
                       />
                     </el-select>
                   </div>
-                  <el-button size="small" link @click="splitViewEnabled = false">Close</el-button>
+                  <div style="display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0;">
+                    <el-button
+                      size="small"
+                      plain
+                      @click="store.activeTabId = secondaryTab.id"
+                    >
+                      Focus Tab
+                    </el-button>
+                    <el-button
+                      size="small"
+                      circle
+                      :icon="Close"
+                      title="Close Split View"
+                      @click="splitViewEnabled = false"
+                    />
+                  </div>
                 </div>
-                <div style="display: flex; align-items: center; gap: 8px">
-                  <span class="method-badge" :class="`method-${secondaryTab.method}`">
-                    {{ secondaryTab.method }}
-                  </span>
-                  <el-input v-model="secondaryTab.url" size="small" style="flex: 1" />
+
+                <div class="secondary-split-url-bar">
+                  <el-select v-model="secondaryTab.method" size="small" style="width: 96px; flex-shrink: 0">
+                    <el-option v-for="m in methods" :key="m" :label="m" :value="m" />
+                  </el-select>
+                  <el-input
+                    v-model="secondaryTab.url"
+                    size="small"
+                    placeholder="Enter URL..."
+                    style="flex: 1"
+                    @keyup.enter="store.sendActiveRequest(secondaryTab.id)"
+                  />
                   <el-button
                     size="small"
                     type="primary"
-                    @click="store.activeTabId = secondaryTab.id"
+                    :loading="secondaryTab.loading"
+                    @click="store.sendActiveRequest(secondaryTab.id)"
                   >
-                    Focus Tab
+                    Send
                   </el-button>
                 </div>
-              </div>
+
+                <div class="secondary-split-body">
+                  <el-tabs v-model="secondarySubTab" class="compact-tabs">
+                    <el-tab-pane label="Response" name="response">
+                      <div v-if="secondaryTab.response" class="secondary-resp-meta">
+                        <span
+                          class="status-badge"
+                          :class="`status-${Math.floor(secondaryTab.response.statusCode / 100)}xx`"
+                        >
+                          {{ secondaryTab.response.statusCode }} {{ secondaryTab.response.statusText }}
+                        </span>
+                        <el-tag size="small" type="info">{{ secondaryTab.response.durationMs }} ms</el-tag>
+                        <el-tag size="small" type="info">{{ secondaryTab.response.sizeBytes }} B</el-tag>
+                      </div>
+                      <el-alert
+                        v-if="secondaryTab.error"
+                        type="error"
+                        :closable="false"
+                        :title="secondaryTab.error"
+                        style="margin-bottom: 8px"
+                      />
+                      <pre v-if="secondaryTab.response" class="secondary-resp-pre">{{ formatSecondaryResponseBody(secondaryTab.response.body) }}</pre>
+                      <el-empty v-else description="Click Send to inspect response side-by-side" :image-size="48" />
+                    </el-tab-pane>
+                    <el-tab-pane label="Body" name="body">
+                      <el-input
+                        v-model="secondaryTab.body.raw"
+                        type="textarea"
+                        :rows="10"
+                        class="code-area"
+                        placeholder="Raw request body..."
+                      />
+                    </el-tab-pane>
+                    <el-tab-pane :label="`Headers (${secondaryTab.headers.filter(h => h.key.trim()).length})`" name="headers">
+                      <div class="secondary-headers-list">
+                        <div
+                          v-for="h in secondaryTab.headers"
+                          :key="h.id"
+                          class="secondary-header-row"
+                        >
+                          <el-input v-model="h.key" size="small" placeholder="Header" />
+                          <el-input v-model="h.value" size="small" placeholder="Value" />
+                        </div>
+                      </div>
+                    </el-tab-pane>
+                  </el-tabs>
+                </div>
+              </aside>
             </div>
           </div>
+          <div id="workspace-bottom-split-host" class="workspace-bottom-split-host" />
         </el-main>
+        <div id="workspace-right-split-host" class="workspace-right-split-host" />
         <div
       v-if="ws.isAuthenticated && ws.pendingInvitations.length"
       class="invite-toast-stack"
@@ -1565,11 +1864,16 @@ async function openEnvDialog(envId?: string) {
     </div>
 
     <StatusFooter
-      @open-cookies="cookiesDialogVisible = true"
-      @open-base64="footerBase64DialogVisible = true"
+      :cookies-active="cookiesDialogVisible"
+      :base64-active="footerBase64DialogVisible"
+      :console-active="consoleDrawerVisible"
+      :terminal-active="terminalDrawerVisible"
+      :support-active="supportDialogVisible"
+      @open-cookies="cookiesDialogVisible = !cookiesDialogVisible"
+      @open-base64="footerBase64DialogVisible = !footerBase64DialogVisible"
       @toggle-console="consoleDrawerVisible = !consoleDrawerVisible"
       @toggle-terminal="terminalDrawerVisible = !terminalDrawerVisible"
-      @open-support="supportDialogVisible = true"
+      @open-support="supportDialogVisible = !supportDialogVisible"
       @open-shortcuts="shortcutsDialogVisible = true"
     />
 

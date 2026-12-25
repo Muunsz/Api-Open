@@ -27,3 +27,8 @@ Thumbs.db
 
 # Prisma
 apps/api/prisma/*.db
+
+# V2 Go & Rust build outputs
+apps/api-go/bin/
+apps/desktop-rust/target/
+*.exe

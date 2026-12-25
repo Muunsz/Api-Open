@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InlinePageContainer from './InlinePageContainer.vue';
 import { ref, watch } from 'vue';
 import { Delete } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
@@ -67,11 +68,11 @@ async function handleInviteMember() {
 </script>
 
 <template>
-  <el-dialog
-    :model-value="visible"
+  <InlinePageContainer
+    :visible="visible"
     title="Team Workspaces, Roles & Audit Trail"
-    width="min(94vw, 680px)"
-    @update:model-value="emit('update:visible', $event)"
+    subtitle="Manage workspace members, roles, invitations, and activity logs"
+    @update:visible="emit('update:visible', $event)"
   >
     <el-tabs v-model="activeTab">
       <el-tab-pane label="Members & Roles" name="members">
@@ -152,7 +153,7 @@ async function handleInviteMember() {
         </el-table>
       </el-tab-pane>
     </el-tabs>
-  </el-dialog>
+  </InlinePageContainer>
 </template>
 
 <style scoped>

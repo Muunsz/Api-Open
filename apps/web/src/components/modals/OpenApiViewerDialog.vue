@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InlinePageContainer from '../InlinePageContainer.vue';
 import { computed, ref, watch } from 'vue';
 import type { HttpMethod } from '@api-open/shared';
 import { Check, Download, Edit, Upload, VideoPlay } from '@element-plus/icons-vue';
@@ -222,11 +223,11 @@ function downloadJson() {
 </script>
 
 <template>
-  <el-dialog
-    :model-value="visible"
+  <InlinePageContainer
+    :visible="visible"
     :title="`Interactive OpenAPI Viewer — ${specTitle}`"
-    width="min(96vw, 900px)"
-    @update:model-value="emit('update:visible', $event)"
+    subtitle="Browse, inspect, and test endpoints from your OpenAPI specification"
+    @update:visible="emit('update:visible', $event)"
   >
     <div class="modal-toolbar">
       <el-select
@@ -389,5 +390,5 @@ function downloadJson() {
         </el-collapse-item>
       </el-collapse>
     </template>
-  </el-dialog>
+  </InlinePageContainer>
 </template>

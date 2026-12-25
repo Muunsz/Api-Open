@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SplitBottomContainer from './SplitBottomContainer.vue';
 import { ref } from 'vue';
 import { Delete, Plus } from '@element-plus/icons-vue';
 import { useCookiesStore } from '../stores/cookies';
@@ -33,11 +34,11 @@ function handleAddCookie(domain: string) {
 </script>
 
 <template>
-  <el-dialog
-    :model-value="visible"
+  <SplitBottomContainer
+    :visible="visible"
     title="Cookies Manager"
-    width="min(94vw, 560px)"
-    @update:model-value="emit('update:visible', $event)"
+    :initial-height="280"
+    @update:visible="emit('update:visible', $event)"
   >
     <div class="cookie-add-domain">
       <el-input
@@ -131,7 +132,7 @@ function handleAddCookie(domain: string) {
         </el-button>
       </div>
     </template>
-  </el-dialog>
+  </SplitBottomContainer>
 </template>
 
 <style scoped>

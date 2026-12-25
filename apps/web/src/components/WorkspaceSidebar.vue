@@ -1,6 +1,9 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, nextTick, ref, watch } from "vue";
 import {
+  ArrowDown,
+  Check,
+  Clock,
   Collection,
   Connection,
   CopyDocument,
@@ -12,6 +15,7 @@ import {
   FolderAdd,
   Grid,
   Key,
+  Loading,
   Monitor,
   MoreFilled,
   Plus,
@@ -21,60 +25,70 @@ import {
   Upload,
   VideoPlay,
   View,
-} from '@element-plus/icons-vue';
-import { ElMessage, ElMessageBox, type ElTree } from 'element-plus';
-import type { CollectionExportFormat } from '../services/exportService';
-import { API_BASE } from '../services/httpClient';
+} from "@element-plus/icons-vue";
+import { ElMessage, ElMessageBox, type ElTree } from "element-plus";
+import type { CollectionExportFormat } from "../services/exportService";
+import { API_BASE } from "../services/httpClient";
 import {
   readCollectionsFromLocalFolder,
   syncWorkspaceToLocalFolder,
-} from '../utils/gitSync';
-import { useConsoleStore } from '../stores/console';
-import { useSettingsStore } from '../stores/settings';
-import { useTabsStore } from '../stores/tabs';
+} from "../utils/gitSync";
+import { useConsoleStore } from "../stores/console";
+import { useSettingsStore } from "../stores/settings";
+import { useTabsStore } from "../stores/tabs";
 import {
   type CollectionDto,
   type CollectionTreeNode,
   useWorkspaceStore,
-} from '../stores/workspace';
+} from "../stores/workspace";
 
 defineProps<{
   workspaceSummary: string;
+  addingCollectionId?: string | null;
+  activeRightTool?: string | null;
 }>();
 
 const emit = defineEmits<{
-  (e: 'open-curl'): void;
-  (e: 'share-request'): void;
-  (e: 'open-snippet'): void;
-  (e: 'export-all'): void;
-  (e: 'export-all-format', format: CollectionExportFormat): void;
-  (e: 'open-new-collection'): void;
-  (e: 'open-runner', node: CollectionTreeNode): void;
-  (e: 'open-docs', node: CollectionTreeNode): void;
-  (e: 'export-collection', node: CollectionTreeNode): void;
-  (e: 'export-openapi', node: CollectionTreeNode, format: 'json' | 'yaml'): void;
-  (e: 'export-format', node: CollectionTreeNode, format: CollectionExportFormat): void;
-  (e: 'open-collection-settings', col: CollectionDto): void;
-  (e: 'open-snapshots', col: CollectionDto): void;
-  (e: 'open-spec-viewer'): void;
-  (e: 'open-monitors'): void;
-  (e: 'open-flows'): void;
-  (e: 'open-db-client'): void;
-  (e: 'open-schemas'): void;
-  (e: 'open-proxy-recorder'): void;
-  (e: 'open-git-sync'): void;
-  (e: 'open-env-dialog'): void;
-  (e: 'open-toolbox'): void;
-  (e: 'open-webhook-bin'): void;
-  (e: 'open-trash'): void;
-  (e: 'open-marketplace'): void;
-  (e: 'open-overview'): void;
-  (e: 'open-variables'): void;
-  (e: 'open-auth'): void;
+  (e: "open-curl"): void;
+  (e: "share-request"): void;
+  (e: "open-snippet"): void;
+  (e: "export-all"): void;
+  (e: "export-all-format", format: CollectionExportFormat): void;
+  (e: "open-new-collection"): void;
+  (e: "open-runner", node: CollectionTreeNode): void;
+  (e: "open-docs", node: CollectionTreeNode): void;
+  (e: "export-collection", node: CollectionTreeNode): void;
   (
-    e: 'add-request',
+    e: "export-openapi",
+    node: CollectionTreeNode,
+    format: "json" | "yaml",
+  ): void;
+  (
+    e: "export-format",
+    node: CollectionTreeNode,
+    format: CollectionExportFormat,
+  ): void;
+  (e: "open-collection-settings", col: CollectionDto): void;
+  (e: "open-snapshots", col: CollectionDto): void;
+  (e: "open-spec-viewer"): void;
+  (e: "open-monitors"): void;
+  (e: "open-flows"): void;
+  (e: "open-db-client"): void;
+  (e: "open-schemas"): void;
+  (e: "open-proxy-recorder"): void;
+  (e: "open-git-sync"): void;
+  (e: "open-env-dialog", envId?: string): void;
+  (e: "open-toolbox"): void;
+  (e: "open-webhook-bin"): void;
+  (e: "open-trash"): void;
+  (e: "open-marketplace"): void;
+  (e: "open-overview"): void;
+  (e: "open-variables"): void;
+  (e: "open-auth"): void;
+  (
+    e: "add-request",
     col: CollectionDto,
-    kind: 'http' | 'graphql' | 'grpc' | 'ws' | 'socketio' | 'mqtt' | 'sse',
+    kind: "http" | "graphql" | "grpc" | "ws" | "socketio" | "mqtt" | "sse",
   ): void;
 }>();
 
@@ -83,18 +97,51 @@ const store = useTabsStore();
 const settings = useSettingsStore();
 const consoleStore = useConsoleStore();
 
-const sidebarTab = ref<'collections' | 'history'>('collections');
-const lastHistoryWsId = ref('');
+const sidebarTab = ref<"collections" | "history">("collections");
+const envPopoverOpen = ref(false);
+const envFilter = ref("");
+const quickNewEnvName = ref("");
+
+const activeEnvName = computed(
+  () => ws.environments.find((e) => e.id === ws.activeEnvId)?.name ?? "No Env",
+);
+
+const filteredEnvironments = computed(() => {
+  const q = envFilter.value.trim().toLowerCase();
+  if (!q) return ws.environments;
+  return ws.environments.filter((e) => e.name.toLowerCase().includes(q));
+});
+
+function selectEnvironment(id: string | null) {
+  ws.activeEnvId = id ?? "";
+  envPopoverOpen.value = false;
+}
+
+async function handleQuickCreateEnv() {
+  if (!quickNewEnvName.value.trim()) return;
+  try {
+    await ws.createEnvironment(quickNewEnvName.value.trim(), []);
+    quickNewEnvName.value = "";
+    ElMessage.success("Environment created");
+  } catch (err) {
+    ElMessage.error(
+      err instanceof Error ? err.message : "Failed to create environment",
+    );
+  }
+}
+const lastHistoryWsId = ref("");
 const collectionTreeRef = ref<InstanceType<typeof ElTree> | null>(null);
 const expandedTreeKeys = ref<string[]>([]);
-const treeSearchQuery = ref('');
+const treeSearchQuery = ref("");
 
 function filterTreeNode(value: string, data: CollectionTreeNode): boolean {
-  const q = (value || '').trim().toLowerCase();
+  const q = (value || "").trim().toLowerCase();
   if (!q) return true;
   if (data.label.toLowerCase().includes(q)) return true;
-  if (data.request?.url && data.request.url.toLowerCase().includes(q)) return true;
-  if (data.request?.method && data.request.method.toLowerCase().includes(q)) return true;
+  if (data.request?.url && data.request.url.toLowerCase().includes(q))
+    return true;
+  if (data.request?.method && data.request.method.toLowerCase().includes(q))
+    return true;
   return false;
 }
 
@@ -116,8 +163,12 @@ function findAncestorCollectionIds(
     if (node.id === targetId) return trail;
     if (node.children?.length) {
       const nextTrail =
-        node.kind === 'collection' ? [...trail, node.id] : trail;
-      const found = findAncestorCollectionIds(node.children, targetId, nextTrail);
+        node.kind === "collection" ? [...trail, node.id] : trail;
+      const found = findAncestorCollectionIds(
+        node.children,
+        targetId,
+        nextTrail,
+      );
       if (found) return found;
     }
   }
@@ -125,14 +176,16 @@ function findAncestorCollectionIds(
 }
 
 function handleNodeExpand(data: CollectionTreeNode) {
-  if (data.kind === 'collection' && !expandedTreeKeys.value.includes(data.id)) {
+  if (data.kind === "collection" && !expandedTreeKeys.value.includes(data.id)) {
     expandedTreeKeys.value = [...expandedTreeKeys.value, data.id];
   }
 }
 
 function handleNodeCollapse(data: CollectionTreeNode) {
-  if (data.kind === 'collection') {
-    expandedTreeKeys.value = expandedTreeKeys.value.filter((k) => k !== data.id);
+  if (data.kind === "collection") {
+    expandedTreeKeys.value = expandedTreeKeys.value.filter(
+      (k) => k !== data.id,
+    );
   }
 }
 
@@ -142,7 +195,12 @@ async function syncSidebarToActiveTab() {
   await nextTick();
   const tree = collectionTreeRef.value as unknown as {
     setCurrentKey?: (key?: string | number) => void;
-    store?: { nodesMap?: Record<string, { expand?: (cb?: unknown, expandParent?: boolean) => void }> };
+    store?: {
+      nodesMap?: Record<
+        string,
+        { expand?: (cb?: unknown, expandParent?: boolean) => void }
+      >;
+    };
   } | null;
   if (!tree) return;
 
@@ -175,7 +233,7 @@ watch(
 
 watch(sidebarTab, (tab) => {
   if (
-    tab === 'history' &&
+    tab === "history" &&
     ws.isAuthenticated &&
     ws.activeWorkspaceId &&
     lastHistoryWsId.value !== ws.activeWorkspaceId
@@ -184,15 +242,15 @@ watch(sidebarTab, (tab) => {
     store.syncHistoryFromServer();
   }
 });
-const sidebarSections = ref<string[]>(['environments']);
+const sidebarSections = ref<string[]>([]);
 const postmanFileInput = ref<HTMLInputElement | null>(null);
 const openApiFileInput = ref<HTMLInputElement | null>(null);
 const insomniaFileInput = ref<HTMLInputElement | null>(null);
 const harFileInput = ref<HTMLInputElement | null>(null);
 const universalFileInput = ref<HTMLInputElement | null>(null);
 const universalImportTargetParentId = ref<string | undefined>(undefined);
-const historySearch = ref('');
-const historyMethodFilter = ref('');
+const historySearch = ref("");
+const historyMethodFilter = ref("");
 
 const filteredHistory = computed(() => {
   const q = historySearch.value.trim().toLowerCase();
@@ -206,7 +264,7 @@ const filteredHistory = computed(() => {
 
 const isSidebarVertical = computed(
   () =>
-    settings.sidebarPosition === 'top' || settings.sidebarPosition === 'bottom',
+    settings.sidebarPosition === "top" || settings.sidebarPosition === "bottom",
 );
 
 function triggerPostmanImport() {
@@ -224,23 +282,27 @@ async function handlePostmanFileSelected(e: Event) {
   try {
     const text = await file.text();
     await ws.importPostmanJson(text);
-    ElMessage.success('Postman collection imported');
+    ElMessage.success("Postman collection imported");
   } catch (err) {
-    ElMessage.error(err instanceof Error ? err.message : 'Import failed');
+    ElMessage.error(err instanceof Error ? err.message : "Import failed");
   } finally {
-    input.value = '';
+    input.value = "";
   }
 }
 
 const importTargetDialogVisible = ref(false);
-const importTargetMode = ref<'current' | 'new'>('current');
-const importNewWorkspaceName = ref('');
+const importTargetMode = ref<"current" | "new">("current");
+const importNewWorkspaceName = ref("");
 const importingCollection = ref(false);
 let pendingImportAction: (() => Promise<void>) | null = null;
 
-function openImportDestinationDialog(defaultWsName: string, action: () => Promise<void>) {
-  importTargetMode.value = 'current';
-  importNewWorkspaceName.value = defaultWsName.replace(/\.[^.]+$/, '') || 'Imported Workspace';
+function openImportDestinationDialog(
+  defaultWsName: string,
+  action: () => Promise<void>,
+) {
+  importTargetMode.value = "current";
+  importNewWorkspaceName.value =
+    defaultWsName.replace(/\.[^.]+$/, "") || "Imported Workspace";
   pendingImportAction = action;
   importTargetDialogVisible.value = true;
 }
@@ -249,15 +311,16 @@ async function confirmImportDestination() {
   if (!pendingImportAction) return;
   importingCollection.value = true;
   try {
-    if (importTargetMode.value === 'new') {
-      const wsName = importNewWorkspaceName.value.trim() || 'Imported Workspace';
+    if (importTargetMode.value === "new") {
+      const wsName =
+        importNewWorkspaceName.value.trim() || "Imported Workspace";
       await ws.createTeamWorkspace(wsName);
     }
     await pendingImportAction();
     importTargetDialogVisible.value = false;
     pendingImportAction = null;
   } catch (err) {
-    ElMessage.error(err instanceof Error ? err.message : 'Import failed');
+    ElMessage.error(err instanceof Error ? err.message : "Import failed");
   } finally {
     importingCollection.value = false;
   }
@@ -268,10 +331,10 @@ async function handleOpenApiFileSelected(e: Event) {
   const file = input.files?.[0];
   if (!file) return;
   const text = await file.text();
-  input.value = '';
+  input.value = "";
   openImportDestinationDialog(file.name, async () => {
     await ws.importOpenApiJson(text);
-    ElMessage.success('OpenAPI spec imported');
+    ElMessage.success("OpenAPI spec imported");
   });
 }
 
@@ -280,10 +343,10 @@ async function handleInsomniaFileSelected(e: Event) {
   const file = input.files?.[0];
   if (!file) return;
   const text = await file.text();
-  input.value = '';
+  input.value = "";
   openImportDestinationDialog(file.name, async () => {
     await ws.importInsomniaJson(text);
-    ElMessage.success('Insomnia collection imported');
+    ElMessage.success("Insomnia collection imported");
   });
 }
 
@@ -292,10 +355,10 @@ async function handleHarFileSelected(e: Event) {
   const file = input.files?.[0];
   if (!file) return;
   const text = await file.text();
-  input.value = '';
+  input.value = "";
   openImportDestinationDialog(file.name, async () => {
     await ws.importHarJson(text);
-    ElMessage.success('HAR file imported');
+    ElMessage.success("HAR file imported");
   });
 }
 
@@ -312,14 +375,20 @@ async function handleUniversalFileSelected(e: Event) {
   const fileName = file.name;
   const targetParent = universalImportTargetParentId.value;
   universalImportTargetParentId.value = undefined;
-  input.value = '';
+  input.value = "";
   openImportDestinationDialog(fileName, async () => {
-    const res = await ws.importUniversalCollection(text, fileName, targetParent);
+    const res = await ws.importUniversalCollection(
+      text,
+      fileName,
+      targetParent,
+    );
     ElMessage.success(`Imported "${res.name}" (${res.format})`);
   });
 }
 
-const MockServerDialog = defineAsyncComponent(() => import('./modals/MockServerDialog.vue'));
+const MockServerDialog = defineAsyncComponent(
+  () => import("./modals/MockServerDialog.vue"),
+);
 const isDesktop = Boolean(
   (window as unknown as { apiOpenDesktop?: { isDesktop?: boolean } })
     .apiOpenDesktop?.isDesktop,
@@ -327,6 +396,18 @@ const isDesktop = Boolean(
 const mockServerVisible = ref(false);
 const mockServerCollection = ref<CollectionDto | null>(null);
 const addRequestExpandedId = ref<string | null>(null);
+const openDropdownNodeId = ref<string | null>(null);
+
+function handleNodeDropdownVisible(visible: boolean, nodeId: string) {
+  if (visible) {
+    openDropdownNodeId.value = nodeId;
+  } else {
+    if (openDropdownNodeId.value === nodeId) {
+      openDropdownNodeId.value = null;
+    }
+    addRequestExpandedId.value = null;
+  }
+}
 
 function openMockServer(col: CollectionDto) {
   mockServerCollection.value = col;
@@ -349,7 +430,7 @@ async function handleSyncGitFolder() {
       `Synced ${res.filesWritten} file(s) to "${res.folderName}" (Git-ready)`,
     );
   } catch (err) {
-    ElMessage.error(err instanceof Error ? err.message : 'Folder sync failed');
+    ElMessage.error(err instanceof Error ? err.message : "Folder sync failed");
   }
 }
 
@@ -367,20 +448,29 @@ async function handleImportGitFolder() {
     }
     ElMessage.success(`Loaded ${count} collection file(s) from folder`);
   } catch (err) {
-    ElMessage.error(err instanceof Error ? err.message : 'Folder import failed');
+    ElMessage.error(
+      err instanceof Error ? err.message : "Folder import failed",
+    );
   }
 }
 
 function allowTreeDrop(
   draggingNode: { data: CollectionTreeNode },
   dropNode: { data: CollectionTreeNode },
-  type: 'prev' | 'next' | 'inner',
+  type: "prev" | "next" | "inner",
 ) {
-  if (type === 'inner' && dropNode.data.kind !== 'collection') return false;
-  if (draggingNode.data.kind === 'collection' && dropNode.data.kind === 'request') {
+  if (type === "inner" && dropNode.data.kind !== "collection") return false;
+  if (
+    draggingNode.data.kind === "collection" &&
+    dropNode.data.kind === "request"
+  ) {
     return false;
   }
-  if (draggingNode.data.kind === 'request' && dropNode.data.kind === 'collection' && type !== 'inner') {
+  if (
+    draggingNode.data.kind === "request" &&
+    dropNode.data.kind === "collection" &&
+    type !== "inner"
+  ) {
     return false;
   }
   return true;
@@ -389,62 +479,82 @@ function allowTreeDrop(
 async function handleTreeDrop(
   draggingNode: { data: CollectionTreeNode },
   dropNode: { data: CollectionTreeNode },
-  dropType: 'before' | 'after' | 'inner',
+  dropType: "before" | "after" | "inner",
 ) {
   const drag = draggingNode.data;
   const drop = dropNode.data;
-  if (drag.kind === 'request' && drag.request) {
+  if (drag.kind === "request" && drag.request) {
     const targetColId =
-      dropType === 'inner' && drop.collection
+      dropType === "inner" && drop.collection
         ? drop.collection.id
         : drop.request?.collectionId;
     if (!targetColId) return;
     const dropOrder = drop.request?.order ?? 0;
     const nextOrder =
-      dropType === 'inner' ? 0 : dropType === 'before' ? Math.max(0, dropOrder - 1) : dropOrder + 1;
+      dropType === "inner"
+        ? 0
+        : dropType === "before"
+          ? Math.max(0, dropOrder - 1)
+          : dropOrder + 1;
     await ws.moveOrReorderRequest(drag.request.id, targetColId, nextOrder);
-  } else if (drag.kind === 'collection' && drag.collection) {
+  } else if (drag.kind === "collection" && drag.collection) {
     const nextParentId =
-      dropType === 'inner' && drop.collection
+      dropType === "inner" && drop.collection
         ? drop.collection.id
         : (drop.collection?.parentId ?? null);
     const dropOrder = drop.collection?.order ?? 0;
     const nextOrder =
-      dropType === 'inner' ? 0 : dropType === 'before' ? Math.max(0, dropOrder - 1) : dropOrder + 1;
-    await ws.moveOrReorderCollection(drag.collection.id, nextParentId, nextOrder);
+      dropType === "inner"
+        ? 0
+        : dropType === "before"
+          ? Math.max(0, dropOrder - 1)
+          : dropOrder + 1;
+    await ws.moveOrReorderCollection(
+      drag.collection.id,
+      nextParentId,
+      nextOrder,
+    );
   }
 }
 
 function handleTreeNodeClick(node: CollectionTreeNode) {
-  if (node.kind === 'request' && node.request) {
+  if (node.kind === "request" && node.request) {
     store.openSavedRequest(node.request);
   }
 }
 
+const busyNodeId = ref<string | null>(null);
+
 async function handleTreeDelete(node: CollectionTreeNode) {
-  if (node.kind === 'collection' && node.collection) {
-    await ws.deleteCollection(node.collection.id);
-    ElMessage.success('Collection deleted');
-  } else if (node.kind === 'request' && node.request) {
-    await ws.deleteRequest(node.request.id);
-    ElMessage.success('Request deleted');
+  if (busyNodeId.value) return;
+  busyNodeId.value = node.id;
+  try {
+    if (node.kind === "collection" && node.collection) {
+      await ws.deleteCollection(node.collection.id);
+      ElMessage.success("Collection deleted");
+    } else if (node.kind === "request" && node.request) {
+      await ws.deleteRequest(node.request.id);
+      ElMessage.success("Request deleted");
+    }
+  } finally {
+    busyNodeId.value = null;
   }
 }
 
 async function handleCreateSubfolder(col: CollectionDto) {
   try {
     const { value } = await ElMessageBox.prompt(
-      'Enter sub-folder name',
+      "Enter sub-folder name",
       `New Sub-folder in "${col.name}"`,
       {
-        confirmButtonText: 'Create',
-        cancelButtonText: 'Cancel',
-        inputPlaceholder: 'Folder name',
+        confirmButtonText: "Create",
+        cancelButtonText: "Cancel",
+        inputPlaceholder: "Folder name",
       },
     );
     if (!value?.trim()) return;
     await ws.createCollection(value.trim(), col.id);
-    ElMessage.success('Sub-folder created');
+    ElMessage.success("Sub-folder created");
   } catch {
     // cancelled
   }
@@ -452,40 +562,40 @@ async function handleCreateSubfolder(col: CollectionDto) {
 
 async function handleRenameNode(node: CollectionTreeNode) {
   try {
-    const { value } = await ElMessageBox.prompt('Enter new name', 'Rename', {
-      confirmButtonText: 'Save',
-      cancelButtonText: 'Cancel',
+    const { value } = await ElMessageBox.prompt("Enter new name", "Rename", {
+      confirmButtonText: "Save",
+      cancelButtonText: "Cancel",
       inputValue: node.label,
     });
     if (!value?.trim()) return;
-    if (node.kind === 'collection' && node.collection) {
+    if (node.kind === "collection" && node.collection) {
       await ws.updateCollection(node.collection.id, { name: value.trim() });
-    } else if (node.kind === 'request' && node.request) {
+    } else if (node.kind === "request" && node.request) {
       await ws.renameRequest(node.request.id, value.trim());
     }
-    ElMessage.success('Renamed');
+    ElMessage.success("Renamed");
   } catch {
     // cancelled
   }
 }
 
 async function handleDuplicateNode(node: CollectionTreeNode) {
-  if (node.kind === 'collection' && node.collection) {
+  if (node.kind === "collection" && node.collection) {
     await ws.duplicateCollection(node.collection.id);
-    ElMessage.success('Collection duplicated');
-  } else if (node.kind === 'request' && node.request) {
+    ElMessage.success("Collection duplicated");
+  } else if (node.kind === "request" && node.request) {
     await ws.duplicateRequest(node.request);
-    ElMessage.success('Request duplicated');
+    ElMessage.success("Request duplicated");
   }
 }
 
 function statusClass(code?: number): string {
-  if (!code) return 'status-1xx';
-  if (code >= 200 && code < 300) return 'status-2xx';
-  if (code >= 300 && code < 400) return 'status-3xx';
-  if (code >= 400 && code < 500) return 'status-4xx';
-  if (code >= 500) return 'status-5xx';
-  return 'status-1xx';
+  if (!code) return "status-1xx";
+  if (code >= 200 && code < 300) return "status-2xx";
+  if (code >= 300 && code < 400) return "status-3xx";
+  if (code >= 400 && code < 500) return "status-4xx";
+  if (code >= 500) return "status-5xx";
+  return "status-1xx";
 }
 
 function startSidebarResize(e: MouseEvent) {
@@ -496,17 +606,17 @@ function startSidebarResize(e: MouseEvent) {
   const startHeight = settings.sidebarHeight;
 
   const onMove = (ev: MouseEvent) => {
-    if (settings.sidebarPosition === 'left') {
+    if (settings.sidebarPosition === "left") {
       settings.sidebarWidth = Math.min(
         480,
         Math.max(200, startWidth + (ev.clientX - startX)),
       );
-    } else if (settings.sidebarPosition === 'right') {
+    } else if (settings.sidebarPosition === "right") {
       settings.sidebarWidth = Math.min(
         480,
         Math.max(200, startWidth + (startX - ev.clientX)),
       );
-    } else if (settings.sidebarPosition === 'top') {
+    } else if (settings.sidebarPosition === "top") {
       settings.sidebarHeight = Math.min(
         420,
         Math.max(140, startHeight + (ev.clientY - startY)),
@@ -519,11 +629,11 @@ function startSidebarResize(e: MouseEvent) {
     }
   };
   const onUp = () => {
-    window.removeEventListener('mousemove', onMove);
-    window.removeEventListener('mouseup', onUp);
+    window.removeEventListener("mousemove", onMove);
+    window.removeEventListener("mouseup", onUp);
   };
-  window.addEventListener('mousemove', onMove);
-  window.addEventListener('mouseup', onUp);
+  window.addEventListener("mousemove", onMove);
+  window.addEventListener("mouseup", onUp);
 }
 
 defineExpose({
@@ -535,63 +645,101 @@ defineExpose({
 <template>
   <!-- Quick Action Rail (docked next to Sidebar) -->
   <aside class="quick-rail desktop-sidebar">
-    <button
-      type="button"
-      class="rail-btn"
-      title="Import cURL (Ctrl+I)"
-      @click="emit('open-curl')"
-    >
-      <el-icon><Upload /></el-icon>
-    </button>
-    <button
-      type="button"
-      class="rail-btn"
-      title="Share Request (Ctrl+U)"
-      @click="emit('share-request')"
-    >
-      <el-icon><Share /></el-icon>
-    </button>
-    <button
-      type="button"
-      class="rail-btn"
-      title="Code Snippet"
-      @click="emit('open-snippet')"
-    >
-      <span style="font-size: 11px; font-weight: 700">&lt;/&gt;</span>
-    </button>
-    <button
-      type="button"
-      class="rail-btn"
-      title="API Flows (Chaining)"
-      @click="emit('open-flows')"
-    >
-      <el-icon><Connection /></el-icon>
-    </button>
-    <button
-      type="button"
-      class="rail-btn"
-      title="Data Schemas / Models"
-      @click="emit('open-schemas')"
-    >
-      <el-icon><Grid /></el-icon>
-    </button>
-    <button
-      v-if="isDesktop"
-      type="button"
-      class="rail-btn"
-      title="Local Database SQL Client"
-      @click="emit('open-db-client')"
-    >
-      <el-icon><Monitor /></el-icon>
-    </button>
-    <button
-      type="button"
-      class="rail-btn"
-      title="Proxy Recorder / Sniffer"
-      @click="emit('open-proxy-recorder')"
-    >
-      <el-icon><Refresh /></el-icon>
-    </button>
+    <div class="rail-group">
+      <el-tooltip
+        content="Import cURL (Ctrl+I)"
+        placement="right"
+        :show-after="250"
+      >
+        <button type="button" class="rail-btn" @click="emit('open-curl')">
+          <el-icon><Upload /></el-icon>
+        </button>
+      </el-tooltip>
+      <el-tooltip
+        content="Share Request (Ctrl+U)"
+        placement="right"
+        :show-after="250"
+      >
+        <button type="button" class="rail-btn" @click="emit('share-request')">
+          <el-icon><Share /></el-icon>
+        </button>
+      </el-tooltip>
+      <el-tooltip content="Code Snippet" placement="right" :show-after="250">
+        <button
+          type="button"
+          class="rail-btn"
+          :class="{ active: activeRightTool === 'snippet' }"
+          @click="emit('open-snippet')"
+        >
+          <el-icon><CopyDocument /></el-icon>
+        </button>
+      </el-tooltip>
+    </div>
+
+    <div class="rail-divider" />
+
+    <div class="rail-group">
+      <el-tooltip
+        content="API Flows (Chaining)"
+        placement="right"
+        :show-after="250"
+      >
+        <button
+          type="button"
+          class="rail-btn"
+          :class="{ active: activeRightTool === 'flows' }"
+          @click="emit('open-flows')"
+        >
+          <el-icon><Connection /></el-icon>
+        </button>
+      </el-tooltip>
+      <el-tooltip
+        content="Data Schemas / Models"
+        placement="right"
+        :show-after="250"
+      >
+        <button
+          type="button"
+          class="rail-btn"
+          :class="{ active: activeRightTool === 'schemas' }"
+          @click="emit('open-schemas')"
+        >
+          <el-icon><Grid /></el-icon>
+        </button>
+      </el-tooltip>
+      <el-tooltip
+        v-if="isDesktop"
+        content="Local Database SQL Client"
+        placement="right"
+        :show-after="250"
+      >
+        <button
+          type="button"
+          class="rail-btn"
+          :class="{ active: activeRightTool === 'db' }"
+          @click="emit('open-db-client')"
+        >
+          <el-icon><Monitor /></el-icon>
+        </button>
+      </el-tooltip>
+      <el-tooltip
+        content="Proxy Recorder / Sniffer"
+        placement="right"
+        :show-after="250"
+      >
+        <button
+          type="button"
+          class="rail-btn"
+          :class="{ active: activeRightTool === 'recorder' }"
+          @click="emit('open-proxy-recorder')"
+        >
+          <el-icon><Refresh /></el-icon>
+        </button>
+      </el-tooltip>
+    </div>
+
+    <div class="rail-divider" />
+
     <el-dropdown
       placement="right-start"
       trigger="click"
@@ -604,15 +752,34 @@ defineExpose({
         }
       "
     >
-      <button type="button" class="rail-btn" title="Developer Tools &amp; Utilities">
+      <button
+        type="button"
+        class="rail-btn"
+        :class="{
+          active:
+            activeRightTool === 'toolbox' ||
+            activeRightTool === 'webhook' ||
+            activeRightTool === 'trash' ||
+            activeRightTool === 'marketplace',
+        }"
+        title="Developer Tools &amp; Utilities"
+      >
         <el-icon><MoreFilled /></el-icon>
       </button>
       <template #dropdown>
         <el-dropdown-menu>
-          <el-dropdown-item command="toolbox">Dev Toolbox (JWT / TS / Hash)</el-dropdown-item>
-          <el-dropdown-item command="webhook">Webhook Receiver / Bin</el-dropdown-item>
-          <el-dropdown-item command="trash">Trash / Recycle Bin</el-dropdown-item>
-          <el-dropdown-item command="plugins">Plugins &amp; Themes</el-dropdown-item>
+          <el-dropdown-item command="toolbox"
+            >Dev Toolbox (JWT / TS / Hash)</el-dropdown-item
+          >
+          <el-dropdown-item command="webhook"
+            >Webhook Receiver / Bin</el-dropdown-item
+          >
+          <el-dropdown-item command="trash"
+            >Trash / Recycle Bin</el-dropdown-item
+          >
+          <el-dropdown-item command="plugins"
+            >Plugins &amp; Themes</el-dropdown-item
+          >
         </el-dropdown-menu>
       </template>
     </el-dropdown>
@@ -624,8 +791,145 @@ defineExpose({
     :style="isSidebarVertical ? { height: `${settings.sidebarHeight}px` } : {}"
     class="sidebar desktop-sidebar"
   >
-    <el-tabs v-model="sidebarTab" stretch>
-      <el-tab-pane v-loading="ws.isBusy" label="Collections" name="collections">
+    <div class="sidebar-top-bar">
+      <button
+        type="button"
+        class="sidebar-col-btn"
+        :class="{ active: sidebarTab === 'collections' }"
+        @click="sidebarTab = 'collections'"
+      >
+        <el-icon><Collection /></el-icon>
+        <span>Collections</span>
+      </button>
+
+      <div class="sidebar-top-right">
+        <button
+          type="button"
+          class="sidebar-icon-btn"
+          :class="{ active: sidebarTab === 'history' }"
+          title="History"
+          @click="sidebarTab = 'history'"
+        >
+          <el-icon><Clock /></el-icon>
+        </button>
+
+        <el-popover
+          v-model:visible="envPopoverOpen"
+          placement="bottom-end"
+          :width="260"
+          trigger="click"
+          popper-class="top-switcher-popover"
+        >
+        <template #reference>
+          <button
+            type="button"
+            class="sidebar-env-pill"
+            title="Switch Environment"
+          >
+            <span
+              class="env-status-dot"
+              :class="{ active: Boolean(ws.activeEnvId) }"
+            />
+            <span class="sidebar-env-name">{{ activeEnvName }}</span>
+            <el-icon class="sidebar-env-caret"><ArrowDown /></el-icon>
+          </button>
+        </template>
+        <div class="switcher-pop">
+          <el-input
+            v-model="envFilter"
+            size="small"
+            clearable
+            :prefix-icon="Search"
+            placeholder="Find environment..."
+            class="switcher-search"
+          />
+          <div class="switcher-list">
+            <button
+              type="button"
+              class="switcher-item"
+              :class="{ active: !ws.activeEnvId }"
+              @click="selectEnvironment(null)"
+            >
+              <span class="switcher-item-left">
+                <el-icon v-if="!ws.activeEnvId" class="switcher-check"
+                  ><Check
+                /></el-icon>
+                <span v-else class="env-status-dot" />
+                <span class="switcher-item-name">No Environment</span>
+              </span>
+            </button>
+            <button
+              v-for="env in filteredEnvironments"
+              :key="env.id"
+              type="button"
+              class="switcher-item"
+              :class="{ active: ws.activeEnvId === env.id }"
+              @click="selectEnvironment(env.id)"
+            >
+              <span class="switcher-item-left">
+                <el-icon v-if="ws.activeEnvId === env.id" class="switcher-check"
+                  ><Check
+                /></el-icon>
+                <span v-else class="env-status-dot" />
+                <span class="switcher-item-name">{{ env.name }}</span>
+              </span>
+              <span class="switcher-item-right">
+                <span class="select-opt-count"
+                  >{{ env.variables.length }} vars</span
+                >
+                <el-button
+                  size="small"
+                  link
+                  type="primary"
+                  :icon="Edit"
+                  title="Edit environment"
+                  @click.stop="
+                    envPopoverOpen = false;
+                    emit('open-env-dialog', env.id);
+                  "
+                />
+              </span>
+            </button>
+          </div>
+          <div class="switcher-footer-stack">
+            <div class="switcher-footer">
+              <el-input
+                v-model="quickNewEnvName"
+                size="small"
+                placeholder="New environment..."
+                @keyup.enter="handleQuickCreateEnv"
+              />
+              <el-button
+                size="small"
+                type="primary"
+                @click="handleQuickCreateEnv"
+              >
+                Add
+              </el-button>
+            </div>
+            <el-button
+              size="small"
+              plain
+              style="width: 100%"
+              :icon="Edit"
+              @click="
+                envPopoverOpen = false;
+                emit('open-env-dialog');
+              "
+            >
+              Manage Environments
+            </el-button>
+          </div>
+        </div>
+      </el-popover>
+      </div>
+    </div>
+
+    <div
+      v-if="sidebarTab === 'collections'"
+      v-loading="ws.isBusy"
+      class="sidebar-pane-body"
+    >
         <template v-if="ws.isAuthenticated">
           <div class="sidebar-toolbar" style="gap: 8px">
             <el-input
@@ -636,7 +940,14 @@ defineExpose({
               clearable
               style="flex: 1; min-width: 0"
             />
-            <div style="display: flex; gap: 6px; align-items: center; flex-shrink: 0">
+            <div
+              style="
+                display: flex;
+                gap: 6px;
+                align-items: center;
+                flex-shrink: 0;
+              "
+            >
               <el-dropdown trigger="click">
                 <el-button
                   size="small"
@@ -703,28 +1014,45 @@ defineExpose({
                     <el-dropdown-item divided @click="emit('export-all')">
                       Api-Open Bundle (.json)
                     </el-dropdown-item>
-                    <el-dropdown-item @click="emit('export-all-format', 'postman')">
+                    <el-dropdown-item
+                      @click="emit('export-all-format', 'postman')"
+                    >
                       Postman v2.1 (.json)
                     </el-dropdown-item>
-                    <el-dropdown-item @click="emit('export-all-format', 'hoppscotch')">
+                    <el-dropdown-item
+                      @click="emit('export-all-format', 'hoppscotch')"
+                    >
                       Hoppscotch (.json)
                     </el-dropdown-item>
-                    <el-dropdown-item @click="emit('export-all-format', 'openapi-json')">
+                    <el-dropdown-item
+                      @click="emit('export-all-format', 'openapi-json')"
+                    >
                       OpenAPI 3.0 (.json)
                     </el-dropdown-item>
-                    <el-dropdown-item @click="emit('export-all-format', 'openapi-yaml')">
+                    <el-dropdown-item
+                      @click="emit('export-all-format', 'openapi-yaml')"
+                    >
                       OpenAPI 3.0 (.yaml)
                     </el-dropdown-item>
-                    <el-dropdown-item @click="emit('export-all-format', 'insomnia')">
+                    <el-dropdown-item
+                      @click="emit('export-all-format', 'insomnia')"
+                    >
                       Insomnia v4 (.json)
                     </el-dropdown-item>
-                    <el-dropdown-item @click="emit('export-all-format', 'thunder')">
+                    <el-dropdown-item
+                      @click="emit('export-all-format', 'thunder')"
+                    >
                       Thunder Client (.json)
                     </el-dropdown-item>
-                    <el-dropdown-item @click="emit('export-all-format', 'bruno')">
+                    <el-dropdown-item
+                      @click="emit('export-all-format', 'bruno')"
+                    >
                       Bruno Collection (.json)
                     </el-dropdown-item>
-                    <el-dropdown-item divided @click="emit('export-all-format', 'markdown')">
+                    <el-dropdown-item
+                      divided
+                      @click="emit('export-all-format', 'markdown')"
+                    >
                       Markdown Docs (.md)
                     </el-dropdown-item>
                   </el-dropdown-menu>
@@ -813,12 +1141,33 @@ defineExpose({
                     >
                       {{ data.request?.method }}
                     </span>
-                    <span class="tree-text" :title="data.label">{{ data.label }}</span>
+                    <span class="tree-text" :title="data.label">{{
+                      data.label
+                    }}</span>
+                    <el-icon
+                      v-if="
+                        busyNodeId === data.id ||
+                        (data.kind === 'collection' &&
+                          addingCollectionId === data.collection?.id)
+                      "
+                      class="is-loading"
+                      style="color: var(--el-color-primary); flex-shrink: 0"
+                    >
+                      <Loading />
+                    </el-icon>
                   </span>
-                  <span class="tree-actions">
+                  <span
+                    class="tree-actions"
+                    :class="{ 'is-menu-open': openDropdownNodeId === data.id }"
+                  >
                     <el-button
                       v-if="data.kind === 'collection' && data.collection"
                       :icon="Plus"
+                      :loading="addingCollectionId === data.collection.id"
+                      :disabled="
+                        busyNodeId === data.id ||
+                        addingCollectionId === data.collection.id
+                      "
                       link
                       size="small"
                       title="Add HTTP Request"
@@ -833,7 +1182,12 @@ defineExpose({
                       title="Run Collection"
                       @click.stop="emit('open-runner', data)"
                     />
-                    <el-dropdown trigger="click" @click.stop>
+                    <el-dropdown
+                      trigger="click"
+                      placement="bottom-start"
+                      @click.stop
+                      @visible-change="(v: boolean) => handleNodeDropdownVisible(v, data.id)"
+                    >
                       <el-button
                         :icon="MoreFilled"
                         link
@@ -846,10 +1200,7 @@ defineExpose({
                           v-if="data.kind === 'collection' && data.collection"
                           class="tree-node-dropdown-menu"
                         >
-                          <div
-                            class="add-req-submenu-wrap"
-                            @mouseenter="addRequestExpandedId = data.collection.id"
-                          >
+                          <div class="add-req-submenu-wrap">
                             <div
                               class="add-req-trigger"
                               @click.stop="
@@ -859,16 +1210,28 @@ defineExpose({
                                     : data.collection.id
                               "
                             >
-                              <span style="display: inline-flex; align-items: center; gap: 8px">
+                              <span
+                                style="
+                                  display: inline-flex;
+                                  align-items: center;
+                                  gap: 8px;
+                                "
+                              >
                                 <el-icon><Plus /></el-icon>
                                 <span>Add request</span>
                               </span>
                               <span class="add-req-chevron">
-                                {{ addRequestExpandedId === data.collection.id ? '▾' : '›' }}
+                                {{
+                                  addRequestExpandedId === data.collection.id
+                                    ? "▾"
+                                    : "›"
+                                }}
                               </span>
                             </div>
                             <div
-                              v-show="addRequestExpandedId === data.collection.id"
+                              v-show="
+                                addRequestExpandedId === data.collection.id
+                              "
                               class="add-req-inline-list"
                             >
                               <el-dropdown-item
@@ -884,7 +1247,11 @@ defineExpose({
                               <el-dropdown-item
                                 class="add-req-opt"
                                 @click="
-                                  emit('add-request', data.collection, 'graphql');
+                                  emit(
+                                    'add-request',
+                                    data.collection,
+                                    'graphql',
+                                  );
                                   addRequestExpandedId = null;
                                 "
                               >
@@ -914,7 +1281,11 @@ defineExpose({
                               <el-dropdown-item
                                 class="add-req-opt"
                                 @click="
-                                  emit('add-request', data.collection, 'socketio');
+                                  emit(
+                                    'add-request',
+                                    data.collection,
+                                    'socketio',
+                                  );
                                   addRequestExpandedId = null;
                                 "
                               >
@@ -958,7 +1329,9 @@ defineExpose({
                           </el-dropdown-item>
                           <el-dropdown-item
                             :icon="Collection"
-                            @click="emit('open-collection-settings', data.collection)"
+                            @click="
+                              emit('open-collection-settings', data.collection)
+                            "
                           >
                             Auth &amp; Headers
                           </el-dropdown-item>
@@ -976,12 +1349,6 @@ defineExpose({
                           </el-dropdown-item>
                           <el-dropdown-item
                             divided
-                            :icon="VideoPlay"
-                            @click="emit('open-runner', data)"
-                          >
-                            Run Collection
-                          </el-dropdown-item>
-                          <el-dropdown-item
                             :icon="Document"
                             @click="emit('open-docs', data)"
                           >
@@ -1063,9 +1430,12 @@ defineExpose({
                           <el-dropdown-item
                             divided
                             :icon="Delete"
+                            :disabled="busyNodeId === data.id"
                             @click="handleTreeDelete(data)"
                           >
-                            Delete
+                            {{
+                              busyNodeId === data.id ? "Deleting..." : "Delete"
+                            }}
                           </el-dropdown-item>
                         </el-dropdown-menu>
                         <el-dropdown-menu v-else>
@@ -1084,9 +1454,12 @@ defineExpose({
                           <el-dropdown-item
                             divided
                             :icon="Delete"
+                            :disabled="busyNodeId === data.id"
                             @click="handleTreeDelete(data)"
                           >
-                            Delete
+                            {{
+                              busyNodeId === data.id ? "Deleting..." : "Delete"
+                            }}
                           </el-dropdown-item>
                         </el-dropdown-menu>
                       </template>
@@ -1098,39 +1471,9 @@ defineExpose({
           </div>
 
           <el-collapse v-model="sidebarSections" class="sidebar-sections">
-            <el-collapse-item title="ENVIRONMENTS" name="environments">
-              <div v-if="ws.environments.length" class="sidebar-section-list">
-                <button
-                  v-for="env in ws.environments"
-                  :key="env.id"
-                  type="button"
-                  class="sidebar-section-item"
-                  :class="{ active: ws.activeEnvId === env.id }"
-                  @click="ws.activeEnvId = env.id"
-                >
-                  <span>{{ env.name }}</span>
-                  <span class="sidebar-item-meta">
-                    {{ env.variables.length }} vars
-                  </span>
-                </button>
-              </div>
-              <el-text v-else size="small" type="info">
-                No environments yet
-              </el-text>
-              <div style="margin-top: 6px">
-                <el-button
-                  size="small"
-                  :icon="Plus"
-                  @click="emit('open-env-dialog')"
-                >
-                  Manage
-                </el-button>
-              </div>
-            </el-collapse-item>
-
             <el-collapse-item title="DOCUMENTS" name="documents">
               <el-text size="small" type="info">
-                {{ workspaceSummary || 'No workspace summary yet.' }}
+                {{ workspaceSummary || "No workspace summary yet." }}
               </el-text>
               <div style="margin-top: 6px">
                 <el-button
@@ -1147,7 +1490,14 @@ defineExpose({
               <el-text size="small" type="info">
                 Import or interactively browse OpenAPI 3.0 Specs
               </el-text>
-              <div style="margin-top: 6px; display: flex; gap: 6px; flex-wrap: wrap">
+              <div
+                style="
+                  margin-top: 6px;
+                  display: flex;
+                  gap: 6px;
+                  flex-wrap: wrap;
+                "
+              >
                 <el-button
                   size="small"
                   :icon="Upload"
@@ -1201,17 +1551,13 @@ defineExpose({
           description="Sign in to sync collections"
           :image-size="54"
         >
-          <el-button
-            type="primary"
-            size="small"
-            @click="emit('open-auth')"
-          >
+          <el-button type="primary" size="small" @click="emit('open-auth')">
             Sign In
           </el-button>
         </el-empty>
-      </el-tab-pane>
+      </div>
 
-      <el-tab-pane label="History" name="history">
+      <div v-else class="sidebar-pane-body">
         <div class="sidebar-toolbar">
           <el-text size="small" type="info">Recent requests</el-text>
           <el-button
@@ -1277,8 +1623,7 @@ defineExpose({
             </span>
           </div>
         </div>
-      </el-tab-pane>
-    </el-tabs>
+      </div>
   </el-aside>
 
   <el-dialog
@@ -1292,10 +1637,18 @@ defineExpose({
     <el-radio-group
       v-model="importTargetMode"
       :disabled="importingCollection"
-      style="display: flex; flex-direction: column; gap: 10px; align-items: flex-start"
+      style="
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        align-items: flex-start;
+      "
     >
       <el-radio value="current">
-        Import ke Workspace Ini ({{ ws.workspaces.find((w) => w.id === ws.activeWorkspaceId)?.name || 'Current' }})
+        Import ke Workspace Ini ({{
+          ws.workspaces.find((w) => w.id === ws.activeWorkspaceId)?.name ||
+          "Current"
+        }})
       </el-radio>
       <el-radio value="new">Buat Workspace Baru &amp; Import</el-radio>
     </el-radio-group>
@@ -1307,12 +1660,34 @@ defineExpose({
       placeholder="New workspace name..."
       style="margin-top: 10px"
     />
-    <div v-if="importingCollection && ws.operationProgress.active" style="margin-top: 14px">
-      <div style="display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 6px; color: var(--ao-text-muted)">
-        <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 75%">
+    <div
+      v-if="importingCollection && ws.operationProgress.active"
+      style="margin-top: 14px"
+    >
+      <div
+        style="
+          display: flex;
+          justify-content: space-between;
+          font-size: 12px;
+          margin-bottom: 6px;
+          color: var(--ao-text-muted);
+        "
+      >
+        <span
+          style="
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            max-width: 75%;
+          "
+        >
           {{ ws.operationProgress.detail || ws.operationProgress.label }}
         </span>
-        <span>{{ ws.operationProgress.percent }}% ({{ ws.operationProgress.current }}/{{ ws.operationProgress.total }})</span>
+        <span
+          >{{ ws.operationProgress.percent }}% ({{
+            ws.operationProgress.current
+          }}/{{ ws.operationProgress.total }})</span
+        >
       </div>
       <el-progress
         :percentage="ws.operationProgress.percent"
@@ -1323,9 +1698,23 @@ defineExpose({
       />
     </div>
     <template #footer>
-      <el-button size="small" :disabled="importingCollection" @click="importTargetDialogVisible = false">Cancel</el-button>
-      <el-button size="small" type="primary" :loading="importingCollection" @click="confirmImportDestination">
-        {{ importingCollection ? `Importing ${ws.operationProgress.percent}%` : 'Import' }}
+      <el-button
+        size="small"
+        :disabled="importingCollection"
+        @click="importTargetDialogVisible = false"
+        >Cancel</el-button
+      >
+      <el-button
+        size="small"
+        type="primary"
+        :loading="importingCollection"
+        @click="confirmImportDestination"
+      >
+        {{
+          importingCollection
+            ? `Importing ${ws.operationProgress.percent}%`
+            : "Import"
+        }}
       </el-button>
     </template>
   </el-dialog>
@@ -1346,60 +1735,259 @@ defineExpose({
 
 <style scoped>
 .quick-rail {
-  width: 40px;
+  width: 48px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  padding: 10px 4px;
+  gap: 8px;
+  padding: 12px 6px;
   background: var(--ao-surface);
   border-right: 1px solid var(--ao-border);
+}
+.rail-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.rail-divider {
+  width: 22px;
+  height: 1px;
+  background: var(--ao-border);
+  margin: 2px 0;
 }
 .sidebar-pos-right .quick-rail {
   border-right: none;
   border-left: 1px solid var(--ao-border);
 }
 .rail-btn {
-  width: 30px;
-  height: 30px;
+  width: 34px;
+  height: 34px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: none;
-  border-radius: 6px;
+  border: 1px solid transparent;
+  border-radius: 10px;
   background: transparent;
   color: var(--ao-text-muted);
+  font-size: 16px;
   cursor: pointer;
+  transition:
+    color 0.14s ease,
+    border-color 0.14s ease;
 }
-.rail-btn:hover,
+.rail-btn:hover {
+  color: var(--ao-accent);
+  border-color: var(--ao-border);
+}
 .rail-btn.active {
   color: var(--ao-accent);
-  background: var(--ao-hover);
+  background: color-mix(in srgb, var(--ao-accent) 14%, transparent);
 }
 .sidebar {
-  background: var(--ao-surface);
+  background: color-mix(in srgb, var(--ao-surface) 96%, transparent);
   border-right: 1px solid var(--ao-border);
-  padding: 8px 12px;
+  padding: 10px 12px;
   overflow: hidden;
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
 }
-.sidebar > :deep(.el-tabs) {
+.sidebar-top-bar {
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--ao-border);
+  margin-bottom: 8px;
+  padding: 2px 0 8px;
+  flex-shrink: 0;
+  min-width: 0;
+}
+.sidebar-col-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ao-text-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    color 0.15s ease,
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+.sidebar-col-btn:hover {
+  color: var(--ao-text);
+  background: var(--ao-hover);
+}
+.sidebar-col-btn.active {
+  color: var(--el-color-primary);
+  background: color-mix(in srgb, var(--el-color-primary) 12%, transparent);
+  border-color: color-mix(in srgb, var(--el-color-primary) 30%, transparent);
+}
+.sidebar-top-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex-shrink: 1;
+}
+.sidebar-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  border: 1px solid var(--ao-border);
+  background: var(--ao-surface-2);
+  color: var(--ao-text-muted);
+  font-size: 14px;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    color 0.15s ease,
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+.sidebar-icon-btn:hover {
+  color: var(--ao-text);
+  border-color: var(--ao-text-muted);
+}
+.sidebar-icon-btn.active {
+  color: var(--el-color-primary);
+  background: color-mix(in srgb, var(--el-color-primary) 12%, transparent);
+  border-color: color-mix(in srgb, var(--el-color-primary) 40%, transparent);
+}
+.sidebar-env-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 128px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 6px;
+  border: 1px solid var(--ao-border);
+  background: var(--ao-surface-2);
+  color: var(--ao-text);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+.sidebar-env-pill:hover {
+  border-color: var(--el-color-primary);
+}
+.sidebar-env-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sidebar-env-caret {
+  font-size: 11px;
+  opacity: 0.7;
+  flex-shrink: 0;
+}
+.sidebar-pane-body {
   flex: 1;
   min-height: 0;
-}
-.sidebar :deep(.el-tabs__content) {
-  flex: 1;
-  min-height: 0;
-}
-.sidebar :deep(.el-tab-pane) {
-  height: 100%;
   display: flex;
   flex-direction: column;
+}
+.switcher-pop {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.switcher-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.switcher-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 8px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ao-text);
+  font-size: 12.5px;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 0.14s ease;
+}
+.switcher-item:hover {
+  background: var(--ao-hover);
+}
+.switcher-item.active {
+  background: color-mix(in srgb, var(--ao-accent) 11%, transparent);
+  font-weight: 600;
+}
+.switcher-item-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
+}
+.switcher-item-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.switcher-item-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.select-opt-count {
+  font-size: 11px;
+  color: var(--ao-text-muted);
+}
+.switcher-check {
+  color: var(--ao-accent);
+  font-size: 13px;
+}
+.switcher-footer-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--ao-border);
+}
+.switcher-footer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.env-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ao-text-muted);
+  opacity: 0.45;
+  flex-shrink: 0;
+}
+.env-status-dot.active {
+  background: #10b981;
+  opacity: 1;
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.55);
 }
 .sidebar-tree-scroll {
   flex: 1;
@@ -1453,14 +2041,21 @@ defineExpose({
   font-weight: 600;
 }
 :deep(.el-tree-node__content) {
-  height: 30px;
-  border-radius: 5px;
-  margin: 1px 0;
-  transition: background-color 0.12s;
+  height: 32px;
+  border-radius: 8px;
+  margin: 2px 0;
+  transition:
+    background-color 0.14s ease,
+    box-shadow 0.14s ease;
 }
 :deep(.el-tree-node.is-current > .el-tree-node__content) {
-  background-color: color-mix(in srgb, var(--el-color-primary) 12%, transparent);
-  border-radius: 5px;
+  background-color: color-mix(
+    in srgb,
+    var(--el-color-primary) 13%,
+    transparent
+  );
+  box-shadow: inset 2.5px 0 0 var(--ao-accent);
+  border-radius: 8px;
 }
 .tree-label {
   display: flex;
@@ -1483,7 +2078,8 @@ defineExpose({
 }
 :deep(.el-tree-node__content:hover) .tree-actions,
 :deep(.el-tree-node__content:focus-within) .tree-actions,
-.tree-row:hover .tree-actions {
+.tree-row:hover .tree-actions,
+.tree-actions.is-menu-open {
   display: flex;
 }
 .tree-actions :deep(.el-button + .el-button) {
@@ -1524,20 +2120,34 @@ defineExpose({
 }
 .sidebar-sections {
   margin-top: auto;
-  padding-top: 2px;
+  padding-top: 6px;
   flex-shrink: 0;
   border-top: 1px solid var(--ao-border);
-  --el-collapse-header-height: 24px;
+  --el-collapse-header-height: 28px;
+  --el-collapse-border-color: transparent;
+}
+.sidebar-sections :deep(.el-collapse) {
+  border-top: none;
+  border-bottom: none;
 }
 .sidebar-sections :deep(.el-collapse-item__header) {
-  height: 24px;
-  min-height: 24px;
-  line-height: 24px;
-  font-size: 10px;
+  height: 28px;
+  min-height: 28px;
+  line-height: 28px;
+  padding: 0 6px;
+  border-radius: 7px;
+  font-size: 10.5px;
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
   background: transparent;
   color: var(--ao-text-muted);
+  transition:
+    background-color 0.14s ease,
+    color 0.14s ease;
+}
+.sidebar-sections :deep(.el-collapse-item__header:hover) {
+  background: var(--ao-hover);
+  color: var(--ao-text);
 }
 .sidebar-sections :deep(.el-collapse-item__arrow) {
   font-size: 10px;
@@ -1588,7 +2198,28 @@ defineExpose({
 
 <style>
 .tree-node-dropdown-menu {
-  overflow: visible !important;
+  padding: 6px !important;
+  min-width: 224px;
+  max-height: min(82vh, 620px);
+  overflow-y: auto !important;
+}
+.tree-node-dropdown-menu .el-dropdown-menu__item {
+  border-radius: 7px;
+  padding: 6px 10px !important;
+  font-size: 12.5px;
+  line-height: 1.4;
+  transition:
+    background-color 0.12s ease,
+    color 0.12s ease;
+}
+.tree-node-dropdown-menu .el-dropdown-menu__item:hover,
+.tree-node-dropdown-menu .el-dropdown-menu__item:focus {
+  background-color: var(--ao-hover) !important;
+  color: var(--ao-text) !important;
+}
+.tree-node-dropdown-menu .el-dropdown-menu__item--divided {
+  margin-top: 4px;
+  padding-top: 8px !important;
 }
 .add-req-submenu-wrap {
   position: relative;
@@ -1598,31 +2229,39 @@ defineExpose({
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 6px 14px;
-  font-size: 13px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  font-size: 12.5px;
   color: var(--el-text-color-regular);
   cursor: pointer;
+  transition:
+    background-color 0.12s ease,
+    color 0.12s ease;
 }
 .add-req-trigger:hover {
-  background: var(--el-fill-color-light);
-  color: var(--el-color-primary);
+  background: var(--ao-hover);
+  color: var(--ao-text);
 }
 .add-req-chevron {
-  font-size: 15px;
+  font-size: 14px;
   opacity: 0.7;
 }
 .add-req-inline-list {
-  display: flex;
-  flex-direction: column;
-  padding: 2px 6px 6px 14px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px;
+  padding: 4px 6px 6px 10px;
   border-left: 2px solid var(--ao-border);
-  margin: 2px 8px 4px 18px;
+  margin: 4px 4px 6px 10px;
+}
+.add-req-inline-list .el-dropdown-menu__item {
+  padding: 5px 7px !important;
 }
 .add-req-opt {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 12.5px;
+  gap: 6px;
+  font-size: 12px;
 }
 .proto-pill {
   display: inline-flex;

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InlinePageContainer from '../InlinePageContainer.vue';
 import { computed, ref } from 'vue';
 import { Download, FolderOpened, Refresh, Upload } from '@element-plus/icons-vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
@@ -484,11 +485,11 @@ async function handleDirectoryFallbackChange(e: Event) {
 </script>
 
 <template>
-  <el-dialog
-    :model-value="visible"
+  <InlinePageContainer
+    :visible="visible"
     title="Git Repository & Local Folder Sync"
-    width="min(94vw, 680px)"
-    @update:model-value="emit('update:visible', $event)"
+    subtitle="Sync collections and environments with Git or local folders"
+    @update:visible="emit('update:visible', $event)"
   >
     <el-tabs v-model="activeTab">
       <el-tab-pane label="Native Git (Local Repo)" name="native">
@@ -716,5 +717,5 @@ async function handleDirectoryFallbackChange(e: Event) {
         </div>
       </el-tab-pane>
     </el-tabs>
-  </el-dialog>
+  </InlinePageContainer>
 </template>

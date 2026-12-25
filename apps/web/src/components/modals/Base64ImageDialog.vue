@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SplitBottomContainer from '../SplitBottomContainer.vue';
 import { computed, ref, watch } from 'vue';
 import { CopyDocument, Delete, Download, Picture, Upload } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
@@ -116,12 +117,11 @@ async function handleImageFileUpload(e: Event) {
 </script>
 
 <template>
-  <el-dialog
-    :model-value="visible"
+  <SplitBottomContainer
+    :visible="visible"
     title="Base64 ↔ Image Converter"
-    width="min(95vw, 860px)"
-    class="b64-dialog"
-    @update:model-value="emit('update:visible', $event)"
+    :initial-height="340"
+    @update:visible="emit('update:visible', $event)"
   >
     <div class="b64-toolbar">
       <div class="b64-toolbar-left">
@@ -228,7 +228,7 @@ async function handleImageFileUpload(e: Event) {
         </div>
       </div>
     </div>
-  </el-dialog>
+  </SplitBottomContainer>
 </template>
 
 <style scoped>

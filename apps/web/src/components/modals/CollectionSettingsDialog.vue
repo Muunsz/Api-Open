@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InlinePageContainer from '../InlinePageContainer.vue';
 import { ref, watch } from 'vue';
 import type { AuthConfig, EnvVariable, KeyValueItem } from '@api-open/shared';
 import { Delete, Plus } from '@element-plus/icons-vue';
@@ -86,11 +87,11 @@ async function save() {
 </script>
 
 <template>
-  <el-dialog
-    :model-value="visible"
+  <InlinePageContainer
+    :visible="visible"
     :title="`Collection Settings: ${collection?.name ?? ''}`"
-    width="min(94vw, 600px)"
-    @update:model-value="emit('update:visible', $event)"
+    subtitle="Configure shared collection auth, headers, and scripts"
+    @update:visible="emit('update:visible', $event)"
   >
     <el-form label-width="110px" size="small">
       <el-form-item label="Name">
@@ -199,5 +200,5 @@ async function save() {
       <el-button @click="emit('update:visible', false)">Cancel</el-button>
       <el-button type="primary" :loading="saving" @click="save">Save</el-button>
     </template>
-  </el-dialog>
+  </InlinePageContainer>
 </template>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InlinePageContainer from '../InlinePageContainer.vue';
 import { computed, ref } from 'vue';
 import { VideoPlay } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
@@ -47,11 +48,11 @@ async function runQuery() {
 </script>
 
 <template>
-  <el-dialog
-    :model-value="visible"
+  <InlinePageContainer
+    :visible="visible"
     title="Local Database SQL Client (Desktop)"
-    width="min(95vw, 840px)"
-    @update:model-value="emit('update:visible', $event)"
+    subtitle="Query local PostgreSQL, MySQL, or SQLite databases directly"
+    @update:visible="emit('update:visible', $event)"
   >
     <div style="display: flex; flex-direction: column; gap: 10px">
       <div style="display: flex; gap: 8px; align-items: center">
@@ -93,5 +94,5 @@ async function runQuery() {
         />
       </el-table>
     </div>
-  </el-dialog>
+  </InlinePageContainer>
 </template>

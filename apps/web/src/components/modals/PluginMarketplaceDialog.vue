@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InlinePageContainer from '../InlinePageContainer.vue';
 import { ref } from 'vue';
 import { Check } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
@@ -45,11 +46,11 @@ function togglePlugin(id: string) {
 </script>
 
 <template>
-  <el-dialog
-    :model-value="visible"
+  <InlinePageContainer
+    :visible="visible"
     title="Plugin & Theme Marketplace"
-    width="min(94vw, 680px)"
-    @update:model-value="emit('update:visible', $event)"
+    subtitle="Customize themes and install workspace extensions"
+    @update:visible="emit('update:visible', $event)"
   >
     <el-tabs class="compact-tabs">
       <el-tab-pane label="Themes">
@@ -99,5 +100,5 @@ function togglePlugin(id: string) {
         </div>
       </el-tab-pane>
     </el-tabs>
-  </el-dialog>
+  </InlinePageContainer>
 </template>

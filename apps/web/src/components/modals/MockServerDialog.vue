@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InlinePageContainer from '../InlinePageContainer.vue';
 import { computed, defineAsyncComponent, ref } from 'vue';
 import { CopyDocument, VideoPlay } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
@@ -184,11 +185,11 @@ async function testEndpoint(ep: { id: string; method: string; fullUrl: string })
 </script>
 
 <template>
-  <el-dialog
-    :model-value="visible"
+  <InlinePageContainer
+    :visible="visible"
     :title="`Mock Server — ${collection?.name || ''}`"
-    width="min(94vw, 760px)"
-    @update:model-value="emit('update:visible', $event)"
+    subtitle="Simulate API responses and run endpoint load tests"
+    @update:visible="emit('update:visible', $event)"
   >
     <div style="display: flex; flex-direction: column; gap: 12px">
       <div
@@ -355,5 +356,5 @@ async function testEndpoint(ep: { id: string; method: string; fullUrl: string })
       :initial-method="spamTarget.method"
       :initial-url="spamTarget.url"
     />
-  </el-dialog>
+  </InlinePageContainer>
 </template>
