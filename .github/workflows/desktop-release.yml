@@ -205,6 +205,7 @@ jobs:
 
   publish-release:
     needs: [prepare, build-electron, build-rust]
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v8
@@ -218,6 +219,10 @@ jobs:
           REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
         run: |
+          if [ -z "$(ls -A all-assets 2>/dev/null)" ]; then
+            echo "No build artifacts were produced."
+            exit 1
+          fi
           if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
             gh release upload "$TAG" all-assets/* --repo "$REPO" --clobber
           else
