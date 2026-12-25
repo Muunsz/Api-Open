@@ -274,7 +274,10 @@ func RestoreCollectionSnapshot(gdb *gorm.DB) gin.HandlerFunc {
 
 func CreateRequest(gdb *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		colID := c.Param("collectionId")
+		colID := c.Param("id")
+		if colID == "" {
+			colID = c.Param("collectionId")
+		}
 		var body struct {
 			Name             string          `json:"name"`
 			Method           string          `json:"method"`

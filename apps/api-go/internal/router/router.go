@@ -50,12 +50,33 @@ func SetupRouter(gdb *gorm.DB) *gin.Engine {
 		api.Any("/proxy/webhook/:binId", handlers.WebhookCapture())
 		api.GET("/proxy/webhook/:binId/events", handlers.WebhookListEvents())
 		api.DELETE("/proxy/webhook/:binId/events", handlers.WebhookClearEvents())
-		api.GET("/proxy/record/:sessionId", handlers.RecorderList())
-		api.DELETE("/proxy/record/:sessionId", handlers.RecorderClear())
-		api.GET("/proxy/record/:sessionId/events", handlers.RecorderList())
-		api.DELETE("/proxy/record/:sessionId/events", handlers.RecorderClear())
-		api.Any("/proxy/record/:sessionId", handlers.RecorderForward())
-		api.Any("/proxy/record/:sessionId/*path", handlers.RecorderForward())
+		api.Any("/proxy/record/:sessionId", func(c *gin.Context) {
+			if c.Query("target") != "" || c.GetHeader("x-target-url") != "" {
+				handlers.RecorderForward()(c)
+				return
+			}
+			switch c.Request.Method {
+			case http.MethodGet:
+				handlers.RecorderList()(c)
+			case http.MethodDelete:
+				handlers.RecorderClear()(c)
+			default:
+				handlers.RecorderForward()(c)
+			}
+		})
+		api.Any("/proxy/record/:sessionId/*path", func(c *gin.Context) {
+			if c.Param("path") == "/events" && c.Query("target") == "" && c.GetHeader("x-target-url") == "" {
+				switch c.Request.Method {
+				case http.MethodGet:
+					handlers.RecorderList()(c)
+					return
+				case http.MethodDelete:
+					handlers.RecorderClear()(c)
+					return
+				}
+			}
+			handlers.RecorderForward()(c)
+		})
 		api.Any("/mock/:collectionId", handlers.MockHandler(gdb))
 		api.Any("/mock/:collectionId/*path", handlers.MockHandler(gdb))
 
@@ -102,7 +123,7 @@ func SetupRouter(gdb *gorm.DB) *gin.Engine {
 			authed.DELETE("/collections/:id/snapshots/:snapshotId", handlers.DeleteCollectionSnapshot(gdb))
 
 			// Requests & Comments
-			authed.POST("/collections/:collectionId/requests", handlers.CreateRequest(gdb))
+			authed.POST("/collections/:id/requests", handlers.CreateRequest(gdb))
 			authed.PATCH("/requests/:id", handlers.UpdateRequest(gdb))
 			authed.DELETE("/requests/:id", handlers.DeleteRequest(gdb))
 			authed.GET("/requests/:id/comments", handlers.ListRequestComments(gdb))
