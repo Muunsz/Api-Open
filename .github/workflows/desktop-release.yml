@@ -4,14 +4,8 @@ on:
   push:
     branches:
       - main
-    paths:
-      - 'apps/desktop/**'
-      - 'apps/desktop-rust/**'
-      - 'apps/web/**'
-      - 'packages/shared/**'
-      - 'package.json'
-      - 'package-lock.json'
-      - '.github/workflows/desktop-release.yml'
+    tags:
+      - 'v*'
   workflow_dispatch:
     inputs:
       tag:
@@ -163,10 +157,12 @@ jobs:
           VITE_API_BASE_URL: ${{ secrets.VITE_API_BASE_URL }}
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
-      - name: Build Tauri v2 (Rust) installer
+      - name: Generate Tauri icons & build Tauri v2 (Rust) installer
         shell: bash
         working-directory: apps/desktop-rust
-        run: npx --yes @tauri-apps/cli@^2 build
+        run: |
+          npx --yes @tauri-apps/cli@^2 icon ../web/public/API-OPEN-LOGO.png
+          npx --yes @tauri-apps/cli@^2 build
       - name: Collect Rust artifact
         shell: bash
         run: |
