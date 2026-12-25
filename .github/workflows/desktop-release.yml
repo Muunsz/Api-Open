@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - 'apps/desktop/**'
+      - 'apps/desktop-rust/**'
       - 'apps/web/**'
       - 'packages/shared/**'
       - 'package.json'
@@ -124,8 +125,67 @@ jobs:
           name: electron-${{ matrix.platform }}
           path: release-assets/${{ matrix.asset_name }}
 
+  build-rust:
+    needs: [prepare]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: win
+            asset_name: Api-Open-Rust-Windows.exe
+          - os: macos-latest
+            platform: mac
+            asset_name: Api-Open-Rust-macOS.dmg
+          - os: ubuntu-latest
+            platform: linux
+            asset_name: Api-Open-Rust-Linux.AppImage
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop-rust
+      - name: Install Linux Tauri dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+      - run: npm install
+      - run: npm run build --workspace=@api-open/shared && npm run build --workspace=@api-open/web
+        env:
+          VITE_BASE_PATH: './'
+          VITE_API_BASE_URL: ${{ secrets.VITE_API_BASE_URL }}
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+      - name: Build Tauri v2 (Rust) installer
+        shell: bash
+        working-directory: apps/desktop-rust
+        run: npx --yes @tauri-apps/cli@^2 build
+      - name: Collect Rust artifact
+        shell: bash
+        run: |
+          mkdir -p release-assets
+          if [ "${{ matrix.platform }}" = "win" ]; then
+            FILE=$(find apps/desktop-rust/target/release/bundle -name "*.exe" | head -n 1)
+          elif [ "${{ matrix.platform }}" = "mac" ]; then
+            FILE=$(find apps/desktop-rust/target/release/bundle -name "*.dmg" | head -n 1)
+          else
+            FILE=$(find apps/desktop-rust/target/release/bundle -name "*.AppImage" | head -n 1)
+          fi
+          cp "$FILE" "release-assets/${{ matrix.asset_name }}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rust-${{ matrix.platform }}
+          path: release-assets/${{ matrix.asset_name }}
+
   publish-release:
-    needs: [prepare, build-electron]
+    needs: [prepare, build-electron, build-rust]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v8
