@@ -46,6 +46,10 @@ func SetupRouter(gdb *gorm.DB) *gin.Engine {
 		api.POST("/proxy/git-import", handlers.ProxyGitImport())
 		api.POST("/proxy/grpc", handlers.ProxyGrpc())
 		api.POST("/proxy/grpc-reflect", handlers.ProxyGrpcReflect())
+		api.POST("/proxy/mcp", handlers.McpProxy())
+		api.GET("/proxy/grpc-mock/:workspaceId", handlers.GrpcMockList())
+		api.POST("/proxy/grpc-mock/:workspaceId", handlers.GrpcMockSave())
+		api.POST("/proxy/grpc-mock/:workspaceId/invoke", handlers.GrpcMockInvoke())
 		api.POST("/proxy/db-query", handlers.ProxyDbQuery())
 		api.Any("/proxy/webhook/:binId", handlers.WebhookCapture())
 		api.GET("/proxy/webhook/:binId/events", handlers.WebhookListEvents())
@@ -115,6 +119,7 @@ func SetupRouter(gdb *gorm.DB) *gin.Engine {
 			authed.POST("/workspaces/:workspaceId/collections", handlers.CreateCollection(gdb))
 			authed.PATCH("/collections/:id", handlers.UpdateCollection(gdb))
 			authed.POST("/collections/:id/duplicate", handlers.DuplicateCollection(gdb))
+			authed.POST("/collections/:id/fork", handlers.ForkCollection(gdb))
 			authed.DELETE("/collections/:id", handlers.DeleteCollection(gdb))
 			authed.GET("/collections/:id/snapshots", handlers.ListCollectionSnapshots(gdb))
 			authed.POST("/collections/:id/snapshots", handlers.CreateCollectionSnapshot(gdb))
@@ -148,6 +153,17 @@ func SetupRouter(gdb *gorm.DB) *gin.Engine {
 			authed.POST("/monitors/:id/run", handlers.RunMonitor(gdb))
 			authed.PATCH("/monitors/:id/toggle", handlers.ToggleMonitor(gdb))
 			authed.DELETE("/monitors/:id", handlers.DeleteMonitor(gdb))
+
+			// Service Accounts & Team API Keys
+			authed.GET("/workspaces/:workspaceId/api-keys", handlers.ListWorkspaceApiKeys(gdb))
+			authed.POST("/workspaces/:workspaceId/api-keys", handlers.CreateWorkspaceApiKey(gdb))
+			authed.DELETE("/api-keys/:id", handlers.DeleteWorkspaceApiKey(gdb))
+
+			// Collection Pull Requests
+			authed.GET("/workspaces/:workspaceId/pull-requests", handlers.ListWorkspacePullRequests(gdb))
+			authed.POST("/workspaces/:workspaceId/pull-requests", handlers.CreatePullRequest(gdb))
+			authed.POST("/pull-requests/:id/merge", handlers.MergePullRequest(gdb))
+			authed.POST("/pull-requests/:id/close", handlers.ClosePullRequest(gdb))
 		}
 
 		// Admin Panel routes

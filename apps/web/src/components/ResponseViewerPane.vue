@@ -43,6 +43,123 @@ const customSchemaText = ref("");
 const aiExplanation = ref("");
 const explainingError = ref(false);
 
+// ==========================================================================
+// Response Visualizer (Table / SVG Bar Chart / Sandboxed HTML)
+// ==========================================================================
+const visualizerMode = ref<"table" | "chart" | "html">("table");
+const visualizerSearch = ref("");
+const visualizerChartLabelKey = ref("");
+const visualizerChartValueKey = ref("");
+const visualizerHtmlTemplate = ref(
+  `<div style="font-family:system-ui,sans-serif;padding:12px;color:#e2e8f0;background:#0f172a;">
+  <h3 style="margin:0 0 8px;">Response Preview</h3>
+  <pre style="white-space:pre-wrap;font-size:12px;background:#1e293b;padding:10px;border-radius:8px;">{{json}}</pre>
+</div>`,
+);
+
+const parsedResponseJson = computed<unknown>(() => {
+  const body = tab.value?.response?.body;
+  if (!body) return null;
+  try {
+    return JSON.parse(body);
+  } catch {
+    return null;
+  }
+});
+
+const visualizerRows = computed<Array<Record<string, unknown>>>(() => {
+  const raw = parsedResponseJson.value;
+  if (!raw || typeof raw !== "object") return [];
+  if (Array.isArray(raw)) {
+    return raw.map((item, idx) =>
+      item && typeof item === "object" && !Array.isArray(item)
+        ? (item as Record<string, unknown>)
+        : { index: idx, value: item },
+    );
+  }
+  const obj = raw as Record<string, unknown>;
+  for (const val of Object.values(obj)) {
+    if (Array.isArray(val) && val.length && typeof val[0] === "object") {
+      return val.map((item, idx) =>
+        item && typeof item === "object" && !Array.isArray(item)
+          ? (item as Record<string, unknown>)
+          : { index: idx, value: item },
+      );
+    }
+  }
+  return Object.entries(obj).map(([key, value]) => ({
+    key,
+    value: typeof value === "object" ? JSON.stringify(value) : value,
+  }));
+});
+
+const visualizerColumns = computed<string[]>(() => {
+  const keys = new Set<string>();
+  for (const r of visualizerRows.value.slice(0, 30)) {
+    for (const k of Object.keys(r)) keys.add(k);
+  }
+  return Array.from(keys);
+});
+
+const filteredVisualizerRows = computed(() => {
+  const q = visualizerSearch.value.trim().toLowerCase();
+  if (!q) return visualizerRows.value;
+  return visualizerRows.value.filter((row) =>
+    JSON.stringify(row).toLowerCase().includes(q),
+  );
+});
+
+const numericVisualizerKeys = computed(() =>
+  visualizerColumns.value.filter((col) =>
+    visualizerRows.value.some((r) => typeof r[col] === "number" && Number.isFinite(r[col])),
+  ),
+);
+
+watch(
+  [visualizerColumns, numericVisualizerKeys],
+  ([cols, numCols]) => {
+    if (cols.length && !cols.includes(visualizerChartLabelKey.value)) {
+      visualizerChartLabelKey.value = cols[0];
+    }
+    if (numCols.length && !numCols.includes(visualizerChartValueKey.value)) {
+      visualizerChartValueKey.value = numCols[0];
+    }
+  },
+  { immediate: true },
+);
+
+const chartBars = computed(() => {
+  const lk = visualizerChartLabelKey.value;
+  const vk = visualizerChartValueKey.value;
+  if (!lk || !vk) return [];
+  const rows = visualizerRows.value.slice(0, 20);
+  const maxVal = Math.max(
+    1,
+    ...rows.map((r) => (typeof r[vk] === "number" ? Math.abs(r[vk] as number) : 0)),
+  );
+  return rows.map((r, idx) => {
+    const num = typeof r[vk] === "number" ? (r[vk] as number) : 0;
+    return {
+      label: String(r[lk] ?? `#${idx + 1}`).slice(0, 18),
+      value: num,
+      pct: Math.round((Math.abs(num) / maxVal) * 100),
+    };
+  });
+});
+
+const visualizerSandboxedHtml = computed(() => {
+  const body = tab.value?.response?.body || "";
+  if (/^\s*<!doctype|^\s*<html/i.test(body)) return body;
+  const pretty = parsedResponseJson.value
+    ? JSON.stringify(parsedResponseJson.value, null, 2)
+    : body;
+  const escaped = pretty
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+  return visualizerHtmlTemplate.value.replace(/\{\{\s*json\s*\}\}/g, escaped);
+});
+
 const detectedBase64ImageUrl = computed(() => {
   const res = tab.value?.response;
   if (!res || res.isBase64) return "";
@@ -1147,6 +1264,106 @@ function selectResponseTab(name: string) {
           </div>
         </div>
       </el-tab-pane>
+
+      <el-tab-pane label="Visualizer" name="visualizer">
+        <div class="body-controls" style="justify-content: space-between">
+          <el-radio-group v-model="visualizerMode" size="small">
+            <el-radio-button value="table">Table</el-radio-button>
+            <el-radio-button value="chart">Bar Chart</el-radio-button>
+            <el-radio-button value="html">HTML Sandbox</el-radio-button>
+          </el-radio-group>
+
+          <el-input
+            v-if="visualizerMode === 'table'"
+            v-model="visualizerSearch"
+            size="small"
+            clearable
+            :prefix-icon="Search"
+            placeholder="Filter table rows..."
+            style="width: 220px"
+          />
+
+          <div v-else-if="visualizerMode === 'chart'" style="display: flex; gap: 6px; flex-wrap: wrap">
+            <el-select
+              v-model="visualizerChartLabelKey"
+              size="small"
+              placeholder="Label field"
+              style="width: 140px"
+            >
+              <el-option v-for="c in visualizerColumns" :key="c" :label="c" :value="c" />
+            </el-select>
+            <el-select
+              v-model="visualizerChartValueKey"
+              size="small"
+              placeholder="Numeric field"
+              style="width: 140px"
+            >
+              <el-option v-for="c in numericVisualizerKeys" :key="c" :label="c" :value="c" />
+            </el-select>
+          </div>
+        </div>
+
+        <template v-if="visualizerMode === 'table'">
+          <el-empty
+            v-if="!filteredVisualizerRows.length"
+            description="Send a JSON object or array response to visualize as a table"
+            :image-size="48"
+          />
+          <el-table
+            v-else
+            :data="filteredVisualizerRows"
+            size="small"
+            border
+            max-height="360"
+            style="width: 100%"
+          >
+            <el-table-column
+              v-for="col in visualizerColumns"
+              :key="col"
+              :prop="col"
+              :label="col"
+              sortable
+              min-width="120"
+            >
+              <template #default="{ row }">
+                <span>{{ typeof row[col] === 'object' ? JSON.stringify(row[col]) : row[col] }}</span>
+              </template>
+            </el-table-column>
+          </el-table>
+        </template>
+
+        <template v-else-if="visualizerMode === 'chart'">
+          <el-empty
+            v-if="!chartBars.length"
+            description="No numeric fields found in response to chart"
+            :image-size="48"
+          />
+          <div v-else class="vis-chart-wrap">
+            <div v-for="(bar, idx) in chartBars" :key="idx" class="vis-bar-row">
+              <span class="vis-bar-label" :title="bar.label">{{ bar.label }}</span>
+              <div class="vis-bar-track">
+                <div class="vis-bar-fill" :style="{ width: `${bar.pct}%` }" />
+              </div>
+              <span class="vis-bar-val">{{ bar.value }}</span>
+            </div>
+          </div>
+        </template>
+
+        <div v-else class="vis-html-wrap">
+          <el-input
+            v-model="visualizerHtmlTemplate"
+            type="textarea"
+            :rows="3"
+            class="code-area"
+            placeholder="Custom HTML template using {{json}}"
+          />
+          <iframe
+            class="vis-iframe"
+            sandbox="allow-scripts"
+            :srcdoc="visualizerSandboxedHtml"
+          />
+        </div>
+      </el-tab-pane>
     </el-tabs>
   </div>
 </template>
@@ -1486,5 +1703,59 @@ function selectResponseTab(name: string) {
     width: 100% !important;
     height: auto !important;
   }
+}
+.vis-chart-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 360px;
+  overflow-y: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--ao-border);
+  border-radius: 8px;
+  background: var(--ao-surface-2);
+}
+.vis-bar-row {
+  display: grid;
+  grid-template-columns: 130px 1fr 70px;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+}
+.vis-bar-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ao-text);
+}
+.vis-bar-track {
+  height: 12px;
+  border-radius: 6px;
+  background: var(--ao-surface);
+  border: 1px solid var(--ao-border);
+  overflow: hidden;
+}
+.vis-bar-fill {
+  height: 100%;
+  background: var(--el-color-primary);
+  border-radius: 6px;
+  transition: width 0.25s ease;
+}
+.vis-bar-val {
+  text-align: right;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  color: var(--ao-text-muted);
+}
+.vis-html-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.vis-iframe {
+  width: 100%;
+  height: 260px;
+  border: 1px solid var(--ao-border);
+  border-radius: 8px;
+  background: #0f172a;
 }
 </style>

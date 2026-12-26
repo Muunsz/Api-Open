@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InlinePageContainer from '../InlinePageContainer.vue';
 import { computed, ref } from 'vue';
 import { Search } from '@element-plus/icons-vue';
 import type { ShortcutGroup } from '../../types/app';
@@ -82,20 +83,19 @@ const filteredShortcutGroups = computed(() => {
 </script>
 
 <template>
-  <el-drawer
-    :model-value="visible"
+  <InlinePageContainer
+    :visible="visible"
     title="Keyboard Shortcuts"
-    direction="rtl"
-    size="min(92vw, 360px)"
-    @update:model-value="emit('update:visible', $event)"
+    subtitle="Quick reference for productivity hotkeys across Api-Open"
+    @update:visible="emit('update:visible', $event)"
   >
     <el-input
       v-model="shortcutSearch"
       :prefix-icon="Search"
-      size="small"
+      size="default"
       placeholder="Search shortcuts..."
       clearable
-      style="margin-bottom: 14px"
+      style="margin-bottom: 12px"
     />
     <div class="shortcuts-groups">
       <div
@@ -114,5 +114,5 @@ const filteredShortcutGroups = computed(() => {
         </div>
       </div>
     </div>
-  </el-drawer>
+  </InlinePageContainer>
 </template>

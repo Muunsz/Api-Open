@@ -2,6 +2,7 @@
 import { computed, defineAsyncComponent, nextTick, ref, watch } from "vue";
 import {
   ArrowDown,
+  ArrowRight,
   Check,
   Clock,
   Collection,
@@ -420,6 +421,13 @@ async function copyMockUrl(col: CollectionDto) {
   ElMessage.success(`Mock base URL copied: ${url}`);
 }
 
+function isPickerAbortError(err: unknown): boolean {
+  return (
+    Boolean(err && typeof err === "object" && (err as { name?: string }).name === "AbortError") ||
+    (err instanceof Error && /aborted/i.test(err.message))
+  );
+}
+
 async function handleSyncGitFolder() {
   try {
     const res = await syncWorkspaceToLocalFolder(
@@ -430,6 +438,7 @@ async function handleSyncGitFolder() {
       `Synced ${res.filesWritten} file(s) to "${res.folderName}" (Git-ready)`,
     );
   } catch (err) {
+    if (isPickerAbortError(err)) return;
     ElMessage.error(err instanceof Error ? err.message : "Folder sync failed");
   }
 }
@@ -448,6 +457,7 @@ async function handleImportGitFolder() {
     }
     ElMessage.success(`Loaded ${count} collection file(s) from folder`);
   } catch (err) {
+    if (isPickerAbortError(err)) return;
     ElMessage.error(
       err instanceof Error ? err.message : "Folder import failed",
     );
@@ -824,6 +834,7 @@ defineExpose({
           <button
             type="button"
             class="sidebar-env-pill"
+            :class="{ 'is-open': envPopoverOpen }"
             title="Switch Environment"
           >
             <span
@@ -927,7 +938,6 @@ defineExpose({
 
     <div
       v-if="sidebarTab === 'collections'"
-      v-loading="ws.isBusy"
       class="sidebar-pane-body"
     >
         <template v-if="ws.isAuthenticated">
@@ -1106,8 +1116,14 @@ defineExpose({
             />
           </div>
           <div class="sidebar-tree-scroll">
+            <div v-if="ws.isBusy && !ws.collectionTree.length" class="sidebar-skeleton-list">
+              <div v-for="n in 6" :key="n" class="sidebar-skeleton-row">
+                <span class="sk-dot" />
+                <span class="sk-bar" :style="{ width: `${55 + (n % 3) * 14}%` }" />
+              </div>
+            </div>
             <el-empty
-              v-if="!ws.collectionTree.length"
+              v-else-if="!ws.collectionTree.length"
               description="No collections yet"
               :image-size="54"
             />
@@ -1220,13 +1236,15 @@ defineExpose({
                                 <el-icon><Plus /></el-icon>
                                 <span>Add request</span>
                               </span>
-                              <span class="add-req-chevron">
-                                {{
-                                  addRequestExpandedId === data.collection.id
-                                    ? "▾"
-                                    : "›"
-                                }}
-                              </span>
+                              <el-icon
+                                class="add-req-chevron"
+                                :class="{
+                                  'is-open':
+                                    addRequestExpandedId === data.collection.id,
+                                }"
+                              >
+                                <ArrowRight />
+                              </el-icon>
                             </div>
                             <div
                               v-show="
@@ -1546,15 +1564,25 @@ defineExpose({
             </el-collapse-item>
           </el-collapse>
         </template>
-        <el-empty
-          v-else
-          description="Sign in to sync collections"
-          :image-size="54"
-        >
-          <el-button type="primary" size="small" @click="emit('open-auth')">
-            Sign In
-          </el-button>
-        </el-empty>
+        <div v-else class="sidebar-signin-wrap">
+          <div class="sidebar-signin-card">
+            <div class="sidebar-signin-icon">
+              <el-icon><Collection /></el-icon>
+            </div>
+            <div class="sidebar-signin-title">Sync Your Workspace</div>
+            <div class="sidebar-signin-desc">
+              Sign in to sync collections, environments, and team workspaces across devices.
+            </div>
+            <el-button
+              type="primary"
+              size="small"
+              style="width: 100%"
+              @click="emit('open-auth')"
+            >
+              Sign In / Create Account
+            </el-button>
+          </div>
+        </div>
       </div>
 
       <div v-else class="sidebar-pane-body">
@@ -1896,12 +1924,94 @@ defineExpose({
   font-size: 11px;
   opacity: 0.7;
   flex-shrink: 0;
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 150ms ease,
+    color 150ms ease;
+}
+.sidebar-env-pill.is-open {
+  border-color: var(--el-color-primary);
+}
+.sidebar-env-pill.is-open .sidebar-env-caret {
+  transform: rotate(180deg);
+  opacity: 1;
+  color: var(--el-color-primary);
 }
 .sidebar-pane-body {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
+}
+.sidebar-skeleton-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 6px;
+}
+.sidebar-skeleton-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sk-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  background: var(--ao-surface-2);
+  flex-shrink: 0;
+  animation: skPulse 1.4s ease-in-out infinite;
+}
+.sk-bar {
+  height: 12px;
+  border-radius: 4px;
+  background: var(--ao-surface-2);
+  animation: skPulse 1.4s ease-in-out infinite;
+}
+@keyframes skPulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 0.9; }
+}
+.sidebar-signin-wrap {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 6px;
+}
+.sidebar-signin-card {
+  width: 100%;
+  padding: 18px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--ao-border);
+  background: var(--ao-surface-2);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+}
+.sidebar-signin-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  color: var(--el-color-primary);
+  background: color-mix(in srgb, var(--el-color-primary) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--el-color-primary) 28%, transparent);
+}
+.sidebar-signin-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ao-text);
+}
+.sidebar-signin-desc {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ao-text-muted);
 }
 .switcher-pop {
   display: flex;
@@ -2007,7 +2117,11 @@ defineExpose({
   border-top: 1px solid var(--ao-border);
 }
 .sidebar-resizer {
-  width: 4px;
+  position: relative;
+  z-index: 20;
+  width: 6px;
+  margin-left: -3px;
+  margin-right: -3px;
   cursor: col-resize;
   background: transparent;
   transition: background 0.15s;
@@ -2015,7 +2129,8 @@ defineExpose({
 }
 .sidebar-resizer.is-horizontal {
   width: 100%;
-  height: 4px;
+  height: 6px;
+  margin: -3px 0;
   cursor: row-resize;
 }
 .sidebar-resizer:hover {
@@ -2243,8 +2358,17 @@ defineExpose({
   color: var(--ao-text);
 }
 .add-req-chevron {
-  font-size: 14px;
+  font-size: 12px;
   opacity: 0.7;
+  transition:
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 150ms ease,
+    color 150ms ease;
+}
+.add-req-chevron.is-open {
+  transform: rotate(90deg);
+  opacity: 1;
+  color: var(--el-color-primary);
 }
 .add-req-inline-list {
   display: grid;

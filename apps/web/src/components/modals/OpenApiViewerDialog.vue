@@ -2,12 +2,14 @@
 import InlinePageContainer from '../InlinePageContainer.vue';
 import { computed, ref, watch } from 'vue';
 import type { HttpMethod } from '@api-open/shared';
-import { Check, Download, Edit, Upload, VideoPlay } from '@element-plus/icons-vue';
+import { Check, Download, Edit, Refresh, Upload, VideoPlay, Warning } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
 import { fetchRemoteSpecText } from '../../api/proxy';
+import { workspaceApi } from '../../api/workspace';
 import { downloadBlobFile } from '../../services/exportService';
 import { useTabsStore } from '../../stores/tabs';
 import { useWorkspaceStore } from '../../stores/workspace';
+import { lintOpenApiAndCollection } from '../../utils/apiGovernance';
 import {
   generateOpenApiDocument,
   parseOpenApiDocumentText,
@@ -42,6 +44,8 @@ const customSpecText = ref('');
 const specUrl = ref('');
 const fetchingUrl = ref(false);
 const editorMode = ref(false);
+const viewMode = ref<'preview' | 'editor' | 'lint'>('preview');
+const syncingToCollection = ref(false);
 const specParseError = ref('');
 const contractResult = ref<{ valid: boolean; issues: string[] } | null>(null);
 const specFileInput = ref<HTMLInputElement | null>(null);
@@ -76,11 +80,82 @@ const activeSpecDoc = computed<Record<string, unknown> | null>(() => {
   return node ? generateOpenApiDocument(node) : null;
 });
 
-function toggleEditorMode() {
-  if (!editorMode.value && !customSpecText.value.trim() && activeSpecDoc.value) {
+const selectedCollectionNode = computed(
+  () => ws.collectionTree.find((n) => n.id === selectedCollectionId.value) ?? null,
+);
+
+const governanceReport = computed(() =>
+  lintOpenApiAndCollection(activeSpecDoc.value, selectedCollectionNode.value),
+);
+
+function setViewMode(mode: 'preview' | 'editor' | 'lint') {
+  if (mode === 'editor' && !customSpecText.value.trim() && activeSpecDoc.value) {
     customSpecText.value = JSON.stringify(activeSpecDoc.value, null, 2);
   }
-  editorMode.value = !editorMode.value;
+  viewMode.value = mode;
+  editorMode.value = mode === 'editor';
+}
+
+function syncCollectionToSpec() {
+  const node = selectedCollectionNode.value;
+  if (!node) {
+    ElMessage.warning('Select a collection first');
+    return;
+  }
+  customSpecText.value = JSON.stringify(generateOpenApiDocument(node), null, 2);
+  ElMessage.success(`Regenerated OpenAPI spec from "${node.label}"`);
+}
+
+async function syncSpecToCollection() {
+  const node = selectedCollectionNode.value;
+  if (!node || !node.collection) {
+    ElMessage.warning('Select a target collection first');
+    return;
+  }
+  if (!endpoints.value.length) {
+    ElMessage.warning('No endpoints in spec to sync');
+    return;
+  }
+  syncingToCollection.value = true;
+  try {
+    const existingKeys = new Set<string>();
+    const collectKeys = (n: typeof node) => {
+      if (n.request) {
+        const cleanPath = (n.request.url || '').split('?')[0].replace(/^https?:\/\/[^/]+/i, '') || '/';
+        existingKeys.add(`${n.request.method.toUpperCase()} ${cleanPath}`);
+      }
+      n.children?.forEach(collectKeys);
+    };
+    collectKeys(node);
+
+    let created = 0;
+    for (const ep of endpoints.value) {
+      const key = `${ep.method.toUpperCase()} ${ep.path}`;
+      if (existingKeys.has(key)) continue;
+      const fullUrl = `${ep.serverUrl.replace(/\/$/, '')}${ep.path}`;
+      await workspaceApi.createRequest(ws.accessToken ?? '', node.collection.id, {
+        name: ep.summary || `${ep.method} ${ep.path}`,
+        method: ep.method,
+        url: fullUrl,
+        body: ep.requestBodyExample
+          ? { mode: 'raw', raw: ep.requestBodyExample, rawType: 'json' }
+          : { mode: 'none' },
+      });
+      created++;
+    }
+    if (created > 0) {
+      if (ws.activeWorkspaceId) {
+        await ws.loadWorkspaceData(ws.activeWorkspaceId);
+      }
+      ElMessage.success(`Synced ${created} new endpoint(s) into "${node.label}"`);
+    } else {
+      ElMessage.info(`All ${endpoints.value.length} spec endpoints are already in "${node.label}"`);
+    }
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : 'Sync failed');
+  } finally {
+    syncingToCollection.value = false;
+  }
 }
 
 async function fetchFromUrl() {
@@ -257,13 +332,35 @@ function downloadJson() {
       <el-button size="small" :icon="Upload" @click="specFileInput?.click()">
         File (JSON/YAML)
       </el-button>
+      <el-radio-group :model-value="viewMode" size="small" @update:model-value="setViewMode">
+        <el-radio-button value="preview">Preview</el-radio-button>
+        <el-radio-button value="editor">
+          <el-icon style="margin-right: 3px"><Edit /></el-icon> Spec Editor
+        </el-radio-button>
+        <el-radio-button value="lint">
+          <el-icon style="margin-right: 3px"><Warning /></el-icon> Lint ({{ governanceReport.score }})
+        </el-radio-button>
+      </el-radio-group>
       <el-button
         size="small"
-        :icon="Edit"
-        :type="editorMode ? 'primary' : 'default'"
-        @click="toggleEditorMode"
+        plain
+        :icon="Refresh"
+        :disabled="!selectedCollectionNode"
+        title="Regenerate OpenAPI Spec from Collection"
+        @click="syncCollectionToSpec"
       >
-        {{ editorMode ? 'Preview' : 'Edit Spec' }}
+        Col → Spec
+      </el-button>
+      <el-button
+        size="small"
+        plain
+        :icon="Refresh"
+        :loading="syncingToCollection"
+        :disabled="!selectedCollectionNode || !endpoints.length"
+        title="Sync missing endpoints from Spec into Collection"
+        @click="syncSpecToCollection"
+      >
+        Spec → Col
       </el-button>
       <el-button
         size="small"
@@ -314,12 +411,51 @@ function downloadJson() {
     />
 
     <CodeEditor
-      v-if="editorMode"
+      v-if="viewMode === 'editor'"
       v-model="customSpecText"
       language="yaml"
       :rows="16"
       placeholder="Paste or edit OpenAPI 3.0 JSON or YAML..."
     />
+
+    <div v-else-if="viewMode === 'lint'" class="governance-panel">
+      <div class="gov-score-banner">
+        <div class="gov-grade-badge" :class="`grade-${governanceReport.grade.toLowerCase()}`">
+          <span class="gov-grade-letter">{{ governanceReport.grade }}</span>
+          <span class="gov-score-num">{{ governanceReport.score }}/100</span>
+        </div>
+        <div class="gov-stats">
+          <div class="gov-title">API Governance &amp; Lint Scorecard</div>
+          <div class="gov-sub">
+            {{ governanceReport.passedChecks }}/{{ governanceReport.totalChecks }} checks passed ·
+            <span style="color: var(--el-color-danger)">{{ governanceReport.errorCount }} errors</span> ·
+            <span style="color: var(--el-color-warning)">{{ governanceReport.warningCount }} warnings</span> ·
+            <span>{{ governanceReport.infoCount }} info</span>
+          </div>
+        </div>
+      </div>
+
+      <el-empty
+        v-if="!governanceReport.issues.length"
+        description="All governance checks passed!"
+        :image-size="48"
+      />
+      <el-table v-else :data="governanceReport.issues" size="small" border max-height="420">
+        <el-table-column label="Severity" width="95" align="center">
+          <template #default="{ row }">
+            <el-tag
+              size="small"
+              :type="row.severity === 'error' ? 'danger' : row.severity === 'warning' ? 'warning' : 'info'"
+            >
+              {{ row.severity.toUpperCase() }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="target" label="Target" width="190" />
+        <el-table-column prop="message" label="Issue" min-width="200" />
+        <el-table-column prop="suggestion" label="Recommendation" min-width="220" />
+      </el-table>
+    </div>
 
     <template v-else>
       <el-input
@@ -392,3 +528,69 @@ function downloadJson() {
     </template>
   </InlinePageContainer>
 </template>
+
+<style scoped>
+.governance-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.gov-score-banner {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+  border-radius: 8px;
+  border: 1px solid var(--ao-border);
+  background: var(--ao-surface-2);
+}
+.gov-grade-badge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 58px;
+  height: 58px;
+  border-radius: 10px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+.gov-grade-badge.grade-a {
+  background: rgba(16, 185, 129, 0.14);
+  color: #10b981;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+.gov-grade-badge.grade-b {
+  background: rgba(59, 130, 246, 0.14);
+  color: #3b82f6;
+  border: 1px solid rgba(59, 130, 246, 0.35);
+}
+.gov-grade-badge.grade-c {
+  background: rgba(245, 158, 11, 0.14);
+  color: #f59e0b;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+.gov-grade-badge.grade-d {
+  background: rgba(239, 68, 68, 0.14);
+  color: #ef4444;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+}
+.gov-grade-letter {
+  font-size: 20px;
+  line-height: 1.1;
+}
+.gov-score-num {
+  font-size: 11px;
+  font-weight: 600;
+}
+.gov-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ao-text);
+}
+.gov-sub {
+  font-size: 12px;
+  color: var(--ao-text-muted);
+  margin-top: 2px;
+}
+</style>

@@ -70,11 +70,70 @@ const desktopBridge = (
     apiOpenDesktop?: {
       isDesktop?: boolean;
       getAppVersion?: () => Promise<string>;
+      windowMinimize?: () => Promise<void>;
+      windowToggleMaximize?: () => Promise<boolean>;
+      windowClose?: () => Promise<void>;
+      windowIsMaximized?: () => Promise<boolean>;
+      windowStartDragging?: () => Promise<void>;
     };
   }
 ).apiOpenDesktop;
 const isDesktopApp = Boolean(desktopBridge?.isDesktop);
 const desktopAppVersion = ref("1.2.0");
+const isWindowMaximized = ref(false);
+
+async function syncWindowMaximized() {
+  if (!isDesktopApp || !desktopBridge?.windowIsMaximized) return;
+  try {
+    isWindowMaximized.value = await desktopBridge.windowIsMaximized();
+  } catch {
+    // ignore
+  }
+}
+
+function handleWindowMinimize() {
+  desktopBridge?.windowMinimize?.();
+}
+
+async function handleWindowToggleMaximize() {
+  if (!desktopBridge?.windowToggleMaximize) return;
+  const max = await desktopBridge.windowToggleMaximize();
+  if (typeof max === "boolean") {
+    isWindowMaximized.value = max;
+  } else {
+    void syncWindowMaximized();
+  }
+}
+
+function handleWindowClose() {
+  desktopBridge?.windowClose?.();
+}
+
+function isInteractiveTarget(target: HTMLElement | null): boolean {
+  if (!target) return true;
+  return Boolean(
+    target.closest(
+      "button, input, select, a, .el-select, .el-dropdown, .protocol-segmented, .top-search-bar, .user-btn, .window-controls, .desktop-version-dot",
+    ),
+  );
+}
+
+function onTopBarMouseDown(e: MouseEvent) {
+  if (!isDesktopApp || e.button !== 0) return;
+  const target = e.target as HTMLElement | null;
+  if (isInteractiveTarget(target)) return;
+  // Drag window when pressing empty header space
+  if (target === e.currentTarget) {
+    desktopBridge?.windowStartDragging?.();
+  }
+}
+
+function onTopBarDblClick(e: MouseEvent) {
+  if (!isDesktopApp) return;
+  const target = e.target as HTMLElement | null;
+  if (isInteractiveTarget(target)) return;
+  void handleWindowToggleMaximize();
+}
 
 onMounted(() => {
   if (isDesktopApp && desktopBridge?.getAppVersion) {
@@ -84,6 +143,10 @@ onMounted(() => {
         if (v) desktopAppVersion.value = v;
       })
       .catch(() => {});
+  }
+  void syncWindowMaximized();
+  if (isDesktopApp) {
+    window.addEventListener("resize", syncWindowMaximized);
   }
 });
 
@@ -261,7 +324,13 @@ async function handleDeleteWorkspaceOption(id: string, name: string) {
 </script>
 
 <template>
-  <el-header height="auto" class="top-bar">
+  <el-header
+    height="auto"
+    class="top-bar"
+    :class="{ 'is-desktop-frameless': isDesktopApp }"
+    @mousedown="onTopBarMouseDown"
+    @dblclick="onTopBarDblClick"
+  >
     <div
       class="top-left top-bar-draggable"
       data-top-section="brand"
@@ -379,6 +448,7 @@ async function handleDeleteWorkspaceOption(id: string, name: string) {
             <button
               type="button"
               class="top-pill-switcher"
+              :class="{ 'is-open': wsPopoverOpen }"
               title="Switch Workspace"
             >
               <el-icon class="top-select-icon"><FolderOpened /></el-icon>
@@ -599,6 +669,45 @@ async function handleDeleteWorkspaceOption(id: string, name: string) {
           Sign In
         </el-button>
       </template>
+
+      <div v-if="isDesktopApp" class="window-controls" aria-label="Window controls">
+        <button
+          type="button"
+          class="win-ctrl-btn"
+          title="Minimize"
+          aria-label="Minimize"
+          @click="handleWindowMinimize"
+        >
+          <svg width="11" height="11" viewBox="0 0 12 12" fill="none">
+            <path d="M2 6h8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          class="win-ctrl-btn"
+          :title="isWindowMaximized ? 'Restore' : 'Maximize'"
+          :aria-label="isWindowMaximized ? 'Restore' : 'Maximize'"
+          @click="handleWindowToggleMaximize"
+        >
+          <svg v-if="!isWindowMaximized" width="11" height="11" viewBox="0 0 12 12" fill="none">
+            <rect x="2.2" y="2.2" width="7.6" height="7.6" rx="1" stroke="currentColor" stroke-width="1.2" />
+          </svg>
+          <svg v-else width="11" height="11" viewBox="0 0 12 12" fill="none">
+            <path d="M3.5 4V2.5h6v6H8M2.5 4h6v6h-6V4z" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          class="win-ctrl-btn win-ctrl-close"
+          title="Close"
+          aria-label="Close"
+          @click="handleWindowClose"
+        >
+          <svg width="11" height="11" viewBox="0 0 12 12" fill="none">
+            <path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
+          </svg>
+        </button>
+      </div>
     </div>
   </el-header>
 </template>
@@ -697,6 +806,18 @@ async function handleDeleteWorkspaceOption(id: string, name: string) {
 .top-pill-caret {
   font-size: 11px;
   opacity: 0.65;
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 150ms ease,
+    color 150ms ease;
+}
+.top-pill-switcher.is-open {
+  border-color: var(--el-color-primary);
+}
+.top-pill-switcher.is-open .top-pill-caret {
+  transform: rotate(180deg);
+  opacity: 1;
+  color: var(--el-color-primary);
 }
 .switcher-pop {
   display: flex;
@@ -1069,5 +1190,50 @@ async function handleDeleteWorkspaceOption(id: string, name: string) {
 }
 .protocol-dot.proto-sse {
   background: #f59e0b;
+}
+.top-bar.is-desktop-frameless {
+  -webkit-app-region: drag;
+  padding-right: 8px;
+}
+.top-bar.is-desktop-frameless button,
+.top-bar.is-desktop-frameless input,
+.top-bar.is-desktop-frameless select,
+.top-bar.is-desktop-frameless a,
+.top-bar.is-desktop-frameless .el-select,
+.top-bar.is-desktop-frameless .el-dropdown,
+.top-bar.is-desktop-frameless .protocol-segmented,
+.top-bar.is-desktop-frameless .top-search-bar,
+.top-bar.is-desktop-frameless .user-btn,
+.top-bar.is-desktop-frameless .window-controls {
+  -webkit-app-region: no-drag;
+}
+.window-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 6px;
+  padding-left: 8px;
+  border-left: 1px solid var(--ao-border);
+}
+.win-ctrl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 28px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ao-text-muted);
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+.win-ctrl-btn:hover {
+  background: var(--ao-surface-2);
+  color: var(--ao-text);
+}
+.win-ctrl-close:hover {
+  background: #e81123;
+  color: #ffffff;
 }
 </style>

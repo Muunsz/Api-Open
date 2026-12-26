@@ -80,27 +80,70 @@ onUnmounted(() => {
     subtitle="Capture and inspect incoming webhook payloads in real time"
     @update:visible="emit('update:visible', $event)"
   >
-    <div style="display: flex; gap: 8px; margin-bottom: 12px; align-items: center">
-      <el-input :model-value="webhookUrl" readonly size="small" style="flex: 1" />
-      <el-button size="small" :icon="CopyDocument" @click="copyUrl">Copy URL</el-button>
-      <el-button size="small" :icon="Refresh" :loading="loading" @click="fetchEvents">Refresh</el-button>
-      <el-button size="small" type="danger" plain :icon="Delete" @click="clearEvents">Clear</el-button>
+    <div
+      style="
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        padding: 12px 14px;
+        border-radius: 10px;
+        border: 1px solid var(--ao-border);
+        background: var(--ao-surface-2);
+        align-items: center;
+      "
+    >
+      <el-tag size="small" type="success" effect="plain">Live 3s</el-tag>
+      <el-input :model-value="webhookUrl" readonly size="default" style="flex: 1; min-width: 220px" />
+      <el-button size="default" :icon="CopyDocument" @click="copyUrl">Copy URL</el-button>
+      <el-button size="default" :icon="Refresh" :loading="loading" @click="fetchEvents">Refresh</el-button>
+      <el-button size="default" type="danger" plain :icon="Delete" @click="clearEvents">Clear</el-button>
     </div>
 
-    <el-empty v-if="!events.length" description="Waiting for incoming webhooks (auto-polling every 3s)..." :image-size="48" />
+    <div
+      v-if="!events.length"
+      style="
+        flex: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border: 1px dashed var(--ao-border);
+        border-radius: 10px;
+        padding: 24px;
+      "
+    >
+      <el-empty description="Waiting for incoming webhooks (auto-polling every 3s)..." :image-size="56" />
+    </div>
 
-    <div v-else style="display: flex; flex-direction: column; gap: 8px; max-height: 380px; overflow: auto">
+    <div v-else style="flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; overflow: auto">
       <div
         v-for="ev in events"
         :key="ev.id"
-        style="border: 1px solid var(--ao-border); border-radius: 6px; padding: 10px"
+        style="
+          border: 1px solid var(--ao-border);
+          border-radius: 10px;
+          padding: 12px 14px;
+          background: var(--ao-surface-2);
+        "
       >
-        <div style="display: flex; justify-content: space-between; margin-bottom: 6px">
-          <el-tag size="small">{{ ev.method }}</el-tag>
-          <span style="font-size: 11px; opacity: 0.7">{{ new Date(ev.timestamp).toLocaleString() }}</span>
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px">
+          <el-tag size="small" type="primary">{{ ev.method }}</el-tag>
+          <span style="font-size: 11.5px; color: var(--ao-text-muted)">{{ new Date(ev.timestamp).toLocaleString() }}</span>
         </div>
-        <pre v-if="ev.body" style="margin: 0; font-size: 12px; white-space: pre-wrap; max-height: 140px; overflow: auto">{{ ev.body }}</pre>
-        <div v-else style="font-size: 12px; opacity: 0.6">(Empty body)</div>
+        <pre
+          v-if="ev.body"
+          style="
+            margin: 0;
+            padding: 10px 12px;
+            border-radius: 8px;
+            background: var(--ao-code-bg);
+            border: 1px solid var(--ao-border);
+            font-size: 12px;
+            white-space: pre-wrap;
+            max-height: 220px;
+            overflow: auto;
+          "
+        >{{ ev.body }}</pre>
+        <div v-else style="font-size: 12px; color: var(--ao-text-muted)">(Empty body)</div>
       </div>
     </div>
   </InlinePageContainer>

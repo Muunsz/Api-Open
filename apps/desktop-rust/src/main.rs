@@ -3,10 +3,10 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
-use std::io::{Read, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
 use std::path::PathBuf;
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
@@ -375,6 +375,95 @@ async fn local_mock_stop() -> Result<serde_json::Value, String> {
     Ok(serde_json::json!({ "ok": true }))
 }
 
+#[tauri::command]
+async fn mcp_stdio_call(
+    command: String,
+    args: Vec<String>,
+    method: String,
+    params: Option<serde_json::Value>,
+) -> Result<serde_json::Value, String> {
+    let mut child = Command::new(&command)
+        .args(&args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("Failed to spawn MCP server '{}': {}", command, e))?;
+
+    let mut stdin = child.stdin.take().ok_or("Failed to open MCP stdin")?;
+    let init_req = serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+            "protocolVersion": "2024-11-05",
+            "capabilities": {},
+            "clientInfo": { "name": "Api-Open", "version": "2.1.2" }
+        }
+    });
+    let target_req = serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": method,
+        "params": params.unwrap_or_else(|| serde_json::json!({}))
+    });
+
+    let payload = format!("{}\n{}\n", init_req, target_req);
+    stdin
+        .write_all(payload.as_bytes())
+        .map_err(|e| format!("Failed writing to MCP stdin: {}", e))?;
+    drop(stdin);
+
+    let stdout = child.stdout.take().ok_or("Failed to open MCP stdout")?;
+    let reader = BufReader::new(stdout);
+    let mut lines: Vec<String> = Vec::new();
+    for line in reader.lines().take(20) {
+        if let Ok(l) = line {
+            if !l.trim().is_empty() {
+                lines.push(l);
+            }
+        }
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+
+    Ok(serde_json::json!({
+        "ok": true,
+        "responses": lines
+    }))
+}
+
+#[tauri::command]
+fn window_minimize(window: tauri::Window) {
+    let _ = window.minimize();
+}
+
+#[tauri::command]
+fn window_toggle_maximize(window: tauri::Window) -> bool {
+    if window.is_maximized().unwrap_or(false) {
+        let _ = window.unmaximize();
+        false
+    } else {
+        let _ = window.maximize();
+        true
+    }
+}
+
+#[tauri::command]
+fn window_close(window: tauri::Window) {
+    let _ = window.close();
+}
+
+#[tauri::command]
+fn window_is_maximized(window: tauri::Window) -> bool {
+    window.is_maximized().unwrap_or(false)
+}
+
+#[tauri::command]
+fn window_start_dragging(window: tauri::Window) {
+    let _ = window.start_dragging();
+}
+
 fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
@@ -387,7 +476,13 @@ fn main() {
             git_sync_write,
             git_sync_read,
             local_mock_start,
-            local_mock_stop
+            local_mock_stop,
+            mcp_stdio_call,
+            window_minimize,
+            window_toggle_maximize,
+            window_close,
+            window_is_maximized,
+            window_start_dragging
         ])
         .run(tauri::generate_context!())
         .expect("error while running Api-Open V2 (Rust)");

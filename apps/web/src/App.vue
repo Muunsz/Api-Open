@@ -3,6 +3,7 @@ import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, 
 import type { HttpMethod } from '@api-open/shared';
 import { Close, FolderChecked, House, Key, Odometer, Promotion } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
+import { fetchRemoteSpecText } from './api/proxy';
 import { workspaceApi } from './api/workspace';
 import AuthDialogs from './components/AuthDialogs.vue';
 import ConsoleDrawer from './components/ConsoleDrawer.vue';
@@ -101,6 +102,7 @@ async function handleAddCollectionRequest(
     const reqName = labelMap[kind];
 
     if (kind === 'http' || kind === 'graphql') {
+      settings.mainWorkspaceHidden = false;
       clientProtocol.value = 'http';
       store.addTab({
         collectionId: col.id,
@@ -130,6 +132,7 @@ async function handleAddCollectionRequest(
     }
 
     realtimeSubMode.value = kind;
+    settings.mainWorkspaceHidden = false;
     clientProtocol.value = kind === 'sse' ? 'sse' : 'ws';
     if (ws.isAuthenticated && ws.accessToken && ws.canEdit) {
       try {
@@ -153,6 +156,7 @@ async function handleAddCollectionRequest(
 const activeRequestTab = ref('params');
 
 watch(clientProtocol, (val) => {
+  settings.mainWorkspaceHidden = false;
   try {
     localStorage.setItem('api_open_protocol_v1', val);
   } catch {
@@ -787,8 +791,24 @@ function handleGlobalKeydown(e: KeyboardEvent) {
   }
 }
 
+async function handleRunInApiOpenImport(importUrl: string) {
+  const cleanUrl = importUrl.trim();
+  if (!cleanUrl || !/^https?:\/\//i.test(cleanUrl)) return;
+  try {
+    const raw = await fetchRemoteSpecText(cleanUrl);
+    const filename = cleanUrl.split('/').pop()?.split('?')[0] || 'imported-collection.json';
+    await ws.importUniversalCollection(raw, filename);
+    ElMessage.success(`Imported collection from ${filename}`);
+  } catch (err) {
+    ElMessage.error(
+      err instanceof Error ? err.message : 'Failed to import collection from URL',
+    );
+  }
+}
+
 onMounted(async () => {
-  const pubId = new URLSearchParams(window.location.search).get('publicDocs');
+  const params = new URLSearchParams(window.location.search);
+  const pubId = params.get('publicDocs');
   if (pubId) {
     try {
       publicDocsData.value = await workspaceApi.getPublicDocs(pubId);
@@ -796,7 +816,15 @@ onMounted(async () => {
       ElMessage.error('Public documentation not found');
     }
   }
-  ws.initAuth();
+  const importUrl = params.get('import');
+  await ws.initAuth();
+  if (importUrl) {
+    void handleRunInApiOpenImport(importUrl);
+    params.delete('import');
+    const nextSearch = params.toString();
+    const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`;
+    window.history.replaceState({}, '', nextUrl);
+  }
   window.addEventListener('keydown', handleGlobalKeydown);
   window.addEventListener('popstate', handleRouteChange);
   window.addEventListener('hashchange', handleRouteChange);
@@ -816,6 +844,16 @@ onMounted(async () => {
     }
     if (desktopBridge.onDeepLink) {
       cleanupDeepLinkListener = desktopBridge.onDeepLink((url) => {
+        if (url.startsWith('apiopen://import')) {
+          try {
+            const u = new URL(url);
+            const target = u.searchParams.get('url');
+            if (target) void handleRunInApiOpenImport(target);
+          } catch {
+            // ignore malformed deep link
+          }
+          return;
+        }
         ws.handleDeepLinkCallback(url);
       });
     }
@@ -1472,7 +1510,7 @@ async function openEnvDialog(envId?: string) {
           @open-marketplace="marketplaceVisible = !marketplaceVisible"
         />
 
-        <el-main v-if="tab" class="workspace">
+        <el-main v-if="tab" v-show="!settings.mainWorkspaceHidden" class="workspace">
           <div id="workspace-inline-host" class="workspace-inline-host" />
           <RealtimePanel
             v-show="clientProtocol === 'ws' || clientProtocol === 'sse'"
@@ -1724,7 +1762,7 @@ async function openEnvDialog(envId?: string) {
                 <div class="secondary-split-header">
                   <div class="secondary-split-title-row">
                     <el-tag size="small" effect="plain">Split View</el-tag>
-                    <el-select v-model="secondaryTabId" size="small" style="min-width: 180px; flex: 1">
+                    <el-select v-model="secondaryTabId" size="small" style="min-width: 110px; width: 100%; flex: 1">
                       <el-option
                         v-for="t in store.tabs"
                         :key="t.id"
@@ -1823,7 +1861,20 @@ async function openEnvDialog(envId?: string) {
           </div>
           <div id="workspace-bottom-split-host" class="workspace-bottom-split-host" />
         </el-main>
-        <div id="workspace-right-split-host" class="workspace-right-split-host" />
+        <div
+          id="workspace-right-split-host"
+          class="workspace-right-split-host"
+          :class="{ 'is-full-focus': settings.mainWorkspaceHidden }"
+        >
+          <div v-if="settings.mainWorkspaceHidden" class="main-hidden-empty-hint">
+            <span style="font-size: 13px; color: var(--ao-text-muted)">
+              Tab utama (HTTP / WS / SSE) sedang disembunyikan
+            </span>
+            <el-button size="small" type="primary" plain @click="settings.mainWorkspaceHidden = false">
+              Tampilkan Kembali
+            </el-button>
+          </div>
+        </div>
         <div
       v-if="ws.isAuthenticated && ws.pendingInvitations.length"
       class="invite-toast-stack"

@@ -4,6 +4,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"os"
@@ -28,7 +29,31 @@ type supabaseUserResp struct {
 
 func RequireSupabaseAuth(gdb *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		apiKey := strings.TrimSpace(c.GetHeader("X-API-Key"))
 		authHeader := c.GetHeader("Authorization")
+		if apiKey == "" && strings.HasPrefix(authHeader, "Bearer ao_live_") {
+			apiKey = strings.TrimSpace(strings.TrimPrefix(authHeader, "Bearer "))
+		}
+		if apiKey != "" && gdb != nil {
+			sum := sha256.Sum256([]byte(apiKey))
+			hash := hex.EncodeToString(sum[:])
+			var keyRec models.WorkspaceApiKey
+			if err := gdb.Where(`"keyHash" = ?`, hash).First(&keyRec).Error; err == nil {
+				now := time.Now().UTC()
+				_ = gdb.Model(&keyRec).Update("lastUsedAt", now).Error
+				c.Set("authUser", AuthUser{
+					ID:    keyRec.CreatedBy,
+					Email: "service-account@" + keyRec.WorkspaceID,
+				})
+				c.Set("serviceAccountWorkspaceId", keyRec.WorkspaceID)
+				c.Set("serviceAccountRole", keyRec.Role)
+				c.Next()
+				return
+			}
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"message": "Invalid API key"})
+			return
+		}
+
 		if !strings.HasPrefix(authHeader, "Bearer ") {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"message": "Missing bearer token"})
 			return

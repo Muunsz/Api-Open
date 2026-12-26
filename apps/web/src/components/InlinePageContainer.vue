@@ -5,8 +5,9 @@ const activeRightSplitIds = vueRef<symbol[]>([]);
 </script>
 
 <script setup lang="ts">
-import { Close, FullScreen } from '@element-plus/icons-vue';
+import { Close, FullScreen, Hide, View } from '@element-plus/icons-vue';
 import { onMounted, ref, watch } from 'vue';
+import { useSettingsStore } from '../stores/settings';
 
 const props = defineProps<{
   visible?: boolean;
@@ -24,6 +25,7 @@ const emit = defineEmits<{
 }>();
 
 const instanceId = Symbol('inline-split');
+const settings = useSettingsStore();
 const hostReady = ref(false);
 const isExpanded = ref(false);
 const paneWidth = ref(
@@ -54,6 +56,9 @@ watch(
     } else {
       activeRightSplitIds.value = activeRightSplitIds.value.filter((id) => id !== instanceId);
       isExpanded.value = false;
+      if (activeRightSplitIds.value.length === 0) {
+        settings.mainWorkspaceHidden = false;
+      }
       emit('close');
     }
   },
@@ -124,9 +129,21 @@ function startResize(e: MouseEvent) {
           <el-button
             size="small"
             circle
+            :type="settings.mainWorkspaceHidden ? 'warning' : 'default'"
+            :icon="settings.mainWorkspaceHidden ? View : Hide"
+            :title="
+              settings.mainWorkspaceHidden
+                ? 'Tampilkan kembali tab HTTP / WS / SSE'
+                : 'Sembunyikan tab HTTP / WS / SSE (Fokus sampai sidebar)'
+            "
+            @click="settings.mainWorkspaceHidden = !settings.mainWorkspaceHidden"
+          />
+          <el-button
+            size="small"
+            circle
             :type="isExpanded ? 'primary' : 'default'"
             :icon="FullScreen"
-            :title="isExpanded ? 'Exit Full Width' : 'Expand Full Width'"
+            :title="isExpanded ? 'Exit Fullscreen' : 'Fullscreen (Seluruh Halaman)'"
             @click="isExpanded = !isExpanded"
           />
           <el-button

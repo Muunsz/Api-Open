@@ -287,3 +287,31 @@ html.dark .kt-card {
   max-height: min(82vh, 620px);
   overflow-y: auto;
 }
+
+/* Smooth caret & expand/collapse arrow animations across all controls */
+.el-select .el-select__caret {
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 150ms ease !important;
+}
+.el-select .el-select__caret.is-reverse {
+  color: var(--el-color-primary);
+}
+
+.el-collapse-item__arrow {
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 150ms ease !important;
+}
+.el-collapse-item__arrow.is-active {
+  color: var(--el-color-primary);
+}
+
+.el-tree-node__expand-icon {
+  transition:
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 150ms ease !important;
+}
+.el-tree-node__expand-icon:not(.is-leaf):hover {
+  color: var(--el-color-primary);
+}

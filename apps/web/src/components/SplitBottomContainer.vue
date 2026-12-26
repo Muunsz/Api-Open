@@ -23,7 +23,12 @@ const emit = defineEmits<{
 
 const instanceId = Symbol('bottom-split');
 const hostReady = ref(false);
-const paneHeight = ref(props.initialHeight ?? 300);
+const defaultH = props.initialHeight ?? 280;
+const paneHeight = ref(
+  typeof window !== 'undefined'
+    ? Math.min(defaultH, Math.max(160, Math.round(window.innerHeight * 0.45)))
+    : defaultH,
+);
 const isResizing = ref(false);
 
 onMounted(() => {

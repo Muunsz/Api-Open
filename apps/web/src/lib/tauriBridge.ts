@@ -81,6 +81,11 @@ export function initTauriDesktopShim(): void {
     isDesktop: true,
     runtime: 'tauri-rust',
     getAppVersion: () => invoke('get_app_version'),
+    windowMinimize: () => invoke('window_minimize'),
+    windowToggleMaximize: () => invoke('window_toggle_maximize'),
+    windowClose: () => invoke('window_close'),
+    windowIsMaximized: () => invoke('window_is_maximized'),
+    windowStartDragging: () => invoke('window_start_dragging'),
     openExternal: (url: string) => {
       window.open(url, '_blank', 'noopener');
       return Promise.resolve(true);

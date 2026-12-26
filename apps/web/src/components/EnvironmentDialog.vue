@@ -360,44 +360,44 @@ async function saveEnvVars() {
         <div class="env-table-wrap">
           <el-table
             :data="filteredEnvVars"
-            size="small"
+            size="default"
             border
-            height="100%"
+            style="width: 100%"
             empty-text="No variables yet. Click Add Variable to create one."
           >
-            <el-table-column width="46" align="center">
+            <el-table-column width="52" align="center">
               <template #default="{ row }">
                 <el-checkbox v-model="row.enabled" />
               </template>
             </el-table-column>
-            <el-table-column label="Variable" min-width="150">
+            <el-table-column label="Variable" min-width="160">
               <template #default="{ row }">
                 <el-input
                   v-model="row.key"
-                  size="small"
+                  size="default"
                   class="code-area"
                   placeholder="base_url"
                 />
               </template>
             </el-table-column>
-            <el-table-column label="Value" min-width="180">
+            <el-table-column label="Value" min-width="220">
               <template #default="{ row }">
                 <el-input
                   v-model="row.value"
-                  size="small"
+                  size="default"
                   class="code-area"
                   :type="row.isSecret ? 'password' : 'text'"
-                  show-password
+                  :show-password="Boolean(row.isSecret)"
                   placeholder="https://api.example.com"
                 />
               </template>
             </el-table-column>
-            <el-table-column label="Secret" width="68" align="center">
+            <el-table-column label="Secret" width="76" align="center">
               <template #default="{ row }">
                 <el-checkbox v-model="row.isSecret" />
               </template>
             </el-table-column>
-            <el-table-column width="48" align="center">
+            <el-table-column label="" width="64" align="center">
               <template #default="{ row }">
                 <el-button
                   size="small"
@@ -415,14 +415,14 @@ async function saveEnvVars() {
         <div class="env-footer-bar">
           <div class="env-bar-group">
             <el-button
-              size="small"
+              size="default"
               :icon="Download"
               @click="exportCurrentEnv('dotenv')"
             >
               Export .env
             </el-button>
             <el-button
-              size="small"
+              size="default"
               :icon="Download"
               @click="exportCurrentEnv('postman')"
             >
@@ -430,7 +430,7 @@ async function saveEnvVars() {
             </el-button>
           </div>
           <el-button
-            size="small"
+            size="default"
             type="primary"
             :loading="savingVars"
             @click="saveEnvVars"
@@ -481,11 +481,12 @@ async function saveEnvVars() {
   min-width: 0;
 }
 .env-table-card {
-  flex: 1;
-  min-height: 260px;
+  flex: 0 1 auto;
+  max-height: calc(100% - 64px);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
+  padding: 14px 16px;
 }
 .env-table-head {
   display: flex;
@@ -496,14 +497,17 @@ async function saveEnvVars() {
   flex-shrink: 0;
 }
 .env-section-title {
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 700;
   color: var(--ao-text);
 }
 .env-table-wrap {
-  flex: 1;
-  min-height: 180px;
-  overflow: hidden;
+  flex: 0 1 auto;
+  overflow: auto;
+  border-radius: 6px;
+}
+.env-table-wrap :deep(.el-table td.el-table__cell) {
+  padding: 6px 0;
 }
 .env-footer-bar {
   display: flex;
@@ -511,7 +515,7 @@ async function saveEnvVars() {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px;
-  padding-top: 4px;
+  padding-top: 10px;
   border-top: 1px solid var(--ao-border);
   flex-shrink: 0;
 }

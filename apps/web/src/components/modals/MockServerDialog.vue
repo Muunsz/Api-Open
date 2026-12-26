@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import InlinePageContainer from '../InlinePageContainer.vue';
-import { computed, defineAsyncComponent, ref } from 'vue';
-import { CopyDocument, VideoPlay } from '@element-plus/icons-vue';
+import { computed, defineAsyncComponent, ref, watch } from 'vue';
+import { CopyDocument, Delete, Plus, VideoPlay } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
 import { API_BASE } from '../../services/httpClient';
+import { v2WorkspaceApi, type GrpcMockRuleDto } from '../../api/v2Features';
 import {
   useWorkspaceStore,
   type ApiRequestDto,
@@ -62,6 +63,97 @@ const hasLocalMock = computed(() =>
 const localMockPort = ref(4010);
 const localMockUrl = ref('');
 const localMockBusy = ref(false);
+
+const mockTab = ref<'http' | 'grpc'>('http');
+const grpcRules = ref<GrpcMockRuleDto[]>([]);
+const grpcLoading = ref(false);
+const grpcSaving = ref(false);
+const grpcNewService = ref('helloworld.Greeter');
+const grpcNewMethod = ref('SayHello');
+const grpcNewStatus = ref('OK');
+const grpcNewResponse = ref('{\n  "message": "Hello from gRPC Mock"\n}');
+const grpcInvokeService = ref('helloworld.Greeter');
+const grpcInvokeMethod = ref('SayHello');
+const grpcInvokeResult = ref('');
+
+const activeWorkspaceId = computed(
+  () => ws.activeWorkspaceId || props.collection?.workspaceId || 'default',
+);
+
+async function loadGrpcRules() {
+  grpcLoading.value = true;
+  try {
+    grpcRules.value = await v2WorkspaceApi.listGrpcMockRules(activeWorkspaceId.value);
+  } catch {
+    grpcRules.value = [];
+  } finally {
+    grpcLoading.value = false;
+  }
+}
+
+watch(
+  () => [props.visible, mockTab.value] as const,
+  ([vis, tab]) => {
+    if (vis && tab === 'grpc') {
+      void loadGrpcRules();
+    }
+  },
+);
+
+function addGrpcRule() {
+  const service = grpcNewService.value.trim();
+  const method = grpcNewMethod.value.trim();
+  if (!service || !method) {
+    ElMessage.warning('Service dan Method wajib diisi');
+    return;
+  }
+  let parsed: unknown = {};
+  try {
+    parsed = JSON.parse(grpcNewResponse.value || '{}');
+  } catch {
+    ElMessage.error('Response JSON tidak valid');
+    return;
+  }
+  grpcRules.value.push({
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    service,
+    method,
+    status: grpcNewStatus.value || 'OK',
+    response: parsed,
+  });
+}
+
+function removeGrpcRule(id: string) {
+  grpcRules.value = grpcRules.value.filter((r) => r.id !== id);
+}
+
+async function saveGrpcRules() {
+  grpcSaving.value = true;
+  try {
+    const res = await v2WorkspaceApi.saveGrpcMockRules(
+      activeWorkspaceId.value,
+      grpcRules.value,
+    );
+    ElMessage.success(`Tersimpan ${res.count} gRPC mock rule`);
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : 'Gagal menyimpan gRPC mock');
+  } finally {
+    grpcSaving.value = false;
+  }
+}
+
+async function invokeGrpcRule() {
+  try {
+    const res = await v2WorkspaceApi.invokeGrpcMock(
+      activeWorkspaceId.value,
+      grpcInvokeService.value.trim(),
+      grpcInvokeMethod.value.trim(),
+    );
+    grpcInvokeResult.value = JSON.stringify(res, null, 2);
+  } catch (err) {
+    grpcInvokeResult.value = err instanceof Error ? err.message : 'gRPC invoke failed';
+  }
+}
 
 async function startOfflineLocalMock() {
   if (!mockBridge?.localMockStart) return;
@@ -191,7 +283,9 @@ async function testEndpoint(ep: { id: string; method: string; fullUrl: string })
     subtitle="Simulate API responses and run endpoint load tests"
     @update:visible="emit('update:visible', $event)"
   >
-    <div style="display: flex; flex-direction: column; gap: 12px">
+    <el-tabs v-model="mockTab">
+      <el-tab-pane label="HTTP Mock" name="http">
+        <div style="display: flex; flex-direction: column; gap: 12px">
       <div
         style="
           display: flex;
@@ -349,7 +443,97 @@ async function testEndpoint(ep: { id: string; method: string; fullUrl: string })
         </div>
         <pre style="margin: 0; max-height: 160px; overflow-y: auto; font-size: 12px; white-space: pre-wrap">{{ previewBody }}</pre>
       </div>
-    </div>
+        </div>
+      </el-tab-pane>
+
+      <el-tab-pane label="gRPC Mock" name="grpc">
+        <div style="display: flex; flex-direction: column; gap: 12px">
+          <div style="font-size: 12px; color: var(--ao-text-muted)">
+            Simulasi endpoint gRPC berbasis rule (Service &amp; Method) pada backend Go / Desktop.
+          </div>
+
+          <div
+            style="
+              display: grid;
+              grid-template-columns: 1fr 1fr 120px auto;
+              gap: 8px;
+              align-items: center;
+            "
+          >
+            <el-input v-model="grpcNewService" size="small" placeholder="Service (e.g. helloworld.Greeter)" />
+            <el-input v-model="grpcNewMethod" size="small" placeholder="Method (e.g. SayHello)" />
+            <el-select v-model="grpcNewStatus" size="small">
+              <el-option label="OK" value="OK" />
+              <el-option label="NOT_FOUND" value="NOT_FOUND" />
+              <el-option label="INVALID_ARGUMENT" value="INVALID_ARGUMENT" />
+              <el-option label="UNAUTHENTICATED" value="UNAUTHENTICATED" />
+              <el-option label="INTERNAL" value="INTERNAL" />
+            </el-select>
+            <el-button size="small" type="primary" :icon="Plus" @click="addGrpcRule">
+              Add Rule
+            </el-button>
+          </div>
+
+          <el-input
+            v-model="grpcNewResponse"
+            type="textarea"
+            :rows="3"
+            placeholder='{"message": "Hello"}'
+          />
+
+          <div style="display: flex; justify-content: space-between; align-items: center">
+            <span style="font-size: 12px; font-weight: 600">
+              Active Rules ({{ grpcRules.length }})
+            </span>
+            <el-button size="small" type="success" :loading="grpcSaving" @click="saveGrpcRules">
+              Save Rules
+            </el-button>
+          </div>
+
+          <el-table v-loading="grpcLoading" :data="grpcRules" size="small" border>
+            <el-table-column prop="service" label="Service" min-width="160" />
+            <el-table-column prop="method" label="Method" min-width="120" />
+            <el-table-column prop="status" label="Status" width="130" />
+            <el-table-column label="Action" width="80" align="center">
+              <template #default="{ row }">
+                <el-button
+                  size="small"
+                  type="danger"
+                  text
+                  :icon="Delete"
+                  @click="removeGrpcRule(row.id)"
+                />
+              </template>
+            </el-table-column>
+          </el-table>
+
+          <div
+            style="
+              border: 1px solid var(--ao-border);
+              border-radius: 8px;
+              padding: 10px 12px;
+              background: var(--ao-surface-2);
+              display: flex;
+              flex-direction: column;
+              gap: 8px;
+            "
+          >
+            <div style="font-size: 12px; font-weight: 600">Test Invoke gRPC Mock</div>
+            <div style="display: flex; gap: 8px; align-items: center">
+              <el-input v-model="grpcInvokeService" size="small" placeholder="Service" />
+              <el-input v-model="grpcInvokeMethod" size="small" placeholder="Method" />
+              <el-button size="small" type="primary" :icon="VideoPlay" @click="invokeGrpcRule">
+                Invoke
+              </el-button>
+            </div>
+            <pre
+              v-if="grpcInvokeResult"
+              style="margin: 0; max-height: 150px; overflow-y: auto; font-size: 12px; white-space: pre-wrap"
+            >{{ grpcInvokeResult }}</pre>
+          </div>
+        </div>
+      </el-tab-pane>
+    </el-tabs>
 
     <EndpointLoadTestDialog
       v-model:visible="spamVisible"

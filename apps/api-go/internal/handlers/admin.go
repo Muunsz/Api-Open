@@ -15,8 +15,10 @@ import (
 func AdminLogin() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var body struct {
-			Username string `json:"username"`
-			Password string `json:"password" binding:"required"`
+			Username   string `json:"username"`
+			Email      string `json:"email"`
+			Identifier string `json:"identifier"`
+			Password   string `json:"password" binding:"required"`
 		}
 		if err := c.ShouldBindJSON(&body); err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
@@ -24,13 +26,23 @@ func AdminLogin() gin.HandlerFunc {
 		}
 		expectedUser := os.Getenv("ADMIN_USERNAME")
 		if expectedUser == "" {
+			expectedUser = os.Getenv("ADMIN_EMAIL")
+		}
+		if expectedUser == "" {
 			expectedUser = "admin"
 		}
 		expectedPass := os.Getenv("ADMIN_PASSWORD")
 		if expectedPass == "" {
 			expectedPass = "admin123"
 		}
-		if body.Username != "" && body.Username != expectedUser {
+		suppliedUser := strings.TrimSpace(body.Username)
+		if suppliedUser == "" {
+			suppliedUser = strings.TrimSpace(body.Email)
+		}
+		if suppliedUser == "" {
+			suppliedUser = strings.TrimSpace(body.Identifier)
+		}
+		if suppliedUser != "" && suppliedUser != expectedUser {
 			c.JSON(http.StatusUnauthorized, gin.H{"message": "Invalid admin credentials"})
 			return
 		}
@@ -39,14 +51,28 @@ func AdminLogin() gin.HandlerFunc {
 			return
 		}
 		token := middleware.SignAdminToken(expectedUser, 24*time.Hour)
-		c.JSON(http.StatusOK, gin.H{"token": token, "username": expectedUser})
+		c.JSON(http.StatusOK, gin.H{
+			"token":    token,
+			"username": expectedUser,
+			"admin": gin.H{
+				"email": expectedUser,
+				"sub":   expectedUser,
+			},
+		})
 	}
 }
 
 func AdminMe() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		user, _ := c.Get("adminUser")
-		c.JSON(http.StatusOK, gin.H{"authenticated": true, "username": user})
+		c.JSON(http.StatusOK, gin.H{
+			"authenticated": true,
+			"username":      user,
+			"admin": gin.H{
+				"sub":   user,
+				"email": user,
+			},
+		})
 	}
 }
 

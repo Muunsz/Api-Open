@@ -1,4 +1,4 @@
-export type AiProviderMode = 'local' | 'gemini' | 'groq' | 'openrouter' | 'ollama';
+export type AiProviderMode = 'local' | 'gemini' | 'openai' | 'groq' | 'openrouter' | 'ollama';
 
 export interface AiConfig {
   provider: AiProviderMode;
@@ -86,14 +86,20 @@ async function callExternalAi(prompt: string, cfg: AiConfig): Promise<string | n
       return data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || null;
     }
 
-    if ((cfg.provider === 'groq' || cfg.provider === 'openrouter') && cfg.apiKey) {
+    if ((cfg.provider === 'openai' || cfg.provider === 'groq' || cfg.provider === 'openrouter') && cfg.apiKey) {
       const endpoint =
-        cfg.provider === 'groq'
-          ? 'https://api.groq.com/openai/v1/chat/completions'
-          : 'https://openrouter.ai/api/v1/chat/completions';
+        cfg.provider === 'openai'
+          ? 'https://api.openai.com/v1/chat/completions'
+          : cfg.provider === 'groq'
+            ? 'https://api.groq.com/openai/v1/chat/completions'
+            : 'https://openrouter.ai/api/v1/chat/completions';
       const model =
         cfg.model?.trim() ||
-        (cfg.provider === 'groq' ? 'llama-3.1-8b-instant' : 'meta-llama/llama-3.2-3b-instruct:free');
+        (cfg.provider === 'openai'
+          ? 'gpt-4o-mini'
+          : cfg.provider === 'groq'
+            ? 'llama-3.1-8b-instant'
+            : 'meta-llama/llama-3.2-3b-instruct:free');
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: {
@@ -160,4 +166,55 @@ export async function aiExplainError(
     if (out) return out;
   }
   return explainLocalHttpError(statusCode, bodyText);
+}
+
+export interface GeneratedHttpRequestSpec {
+  name: string;
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  url: string;
+  headers?: Record<string, string>;
+  body?: string;
+}
+
+export async function aiGenerateHttpRequest(
+  instruction: string,
+  cfg: AiConfig,
+): Promise<GeneratedHttpRequestSpec> {
+  if (cfg.provider !== 'local') {
+    const prompt = `Convert this API request description into strict JSON only (no markdown): {"name":"...","method":"GET|POST|PUT|PATCH|DELETE","url":"https://...","headers":{},"body":""}.\nDescription: ${instruction}`;
+    const out = await callExternalAi(prompt, cfg);
+    if (out) {
+      try {
+        const clean = out.replace(/^```[a-z]*\n?/i, '').replace(/```$/i, '').trim();
+        const parsed = JSON.parse(clean) as Partial<GeneratedHttpRequestSpec>;
+        if (parsed.url && parsed.method) {
+          return {
+            name: parsed.name || 'AI Generated Request',
+            method: parsed.method,
+            url: parsed.url,
+            headers: parsed.headers,
+            body: parsed.body,
+          };
+        }
+      } catch {
+        // fallback below
+      }
+    }
+  }
+  const lower = instruction.toLowerCase();
+  const method = lower.includes('post') || lower.includes('create')
+    ? 'POST'
+    : lower.includes('put') || lower.includes('update')
+      ? 'PUT'
+      : lower.includes('delete')
+        ? 'DELETE'
+        : 'GET';
+  const urlMatch = instruction.match(/https?:\/\/[^\s]+/i);
+  return {
+    name: instruction.slice(0, 36) || 'Generated Request',
+    method,
+    url: urlMatch ? urlMatch[0] : 'https://api.example.com/v1/resource',
+    headers: method === 'GET' ? {} : { 'Content-Type': 'application/json' },
+    body: method === 'GET' ? '' : '{\n  "example": true\n}',
+  };
 }

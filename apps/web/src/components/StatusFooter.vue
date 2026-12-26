@@ -165,22 +165,32 @@ const isResponseHorizontal = computed(
 
 <style scoped>
 .status-footer {
-  height: 28px;
+  min-height: 30px;
+  height: auto;
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 12px;
+  gap: 8px;
+  padding: 3px 10px;
   font-size: 11.5px;
   background: var(--ao-surface);
   border-top: 1px solid var(--ao-border);
   color: var(--ao-text-muted);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.status-footer::-webkit-scrollbar {
+  display: none;
 }
 .footer-left,
 .footer-right {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 4px;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 .footer-btn {
   display: inline-flex;
@@ -188,12 +198,14 @@ const isResponseHorizontal = computed(
   gap: 5px;
   background: transparent;
   border: 1px solid transparent;
-  padding: 3px 8px;
+  padding: 4px 8px;
   border-radius: 6px;
   color: var(--ao-text-muted);
   cursor: pointer;
   font-size: 11.5px;
   line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition:
     color 0.15s ease,
     background-color 0.15s ease,

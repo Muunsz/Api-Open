@@ -7,6 +7,7 @@ import {
   CopyDocument,
   Delete,
   Document,
+  Download,
   Key,
   Lock,
   MagicStick,
@@ -16,6 +17,13 @@ import {
   Warning,
 } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
+import { downloadBlobFile } from '../../services/exportService';
+import { invokeMcpHttp } from '../../api/v2Features';
+import { useSettingsStore } from '../../stores/settings';
+import { useTabsStore } from '../../stores/tabs';
+import { useWorkspaceStore } from '../../stores/workspace';
+import { aiGenerateHttpRequest, type AiProviderMode } from '../../utils/aiAssistant';
+import { generateCollectionSdk, type SdkTarget } from '../../utils/sdkGenerator';
 
 const props = defineProps<{ visible: boolean }>();
 const emit = defineEmits<{ (e: 'update:visible', val: boolean): void }>();
@@ -595,6 +603,136 @@ async function copyText(val: string) {
   await navigator.clipboard.writeText(val);
   ElMessage.success('Copied to clipboard');
 }
+
+// ==========================================================================
+// 5. SDK Client Generator
+// ==========================================================================
+const ws = useWorkspaceStore();
+const sdkCollectionId = ref('');
+const sdkTarget = ref<SdkTarget>('ts-fetch');
+
+watch(
+  () => props.visible,
+  (vis) => {
+    if (vis && !sdkCollectionId.value && ws.collectionTree.length) {
+      sdkCollectionId.value = ws.collectionTree[0].id;
+    }
+  },
+  { immediate: true },
+);
+
+const generatedSdk = computed(() => {
+  const node = ws.collectionTree.find((c) => c.id === sdkCollectionId.value);
+  if (!node) {
+    return { filename: 'api_client.ts', code: '// Select a Collection to generate its SDK client' };
+  }
+  return generateCollectionSdk(node, sdkTarget.value);
+});
+
+function downloadSdkFile() {
+  downloadBlobFile(generatedSdk.value.code, generatedSdk.value.filename, 'text/plain');
+}
+
+// ==========================================================================
+// 6. MCP Client (HTTP/SSE & Desktop Rust stdio)
+// ==========================================================================
+const mcpTransport = ref<'http' | 'stdio'>('http');
+const mcpUrl = ref('http://localhost:3100/mcp');
+const mcpStdioCmd = ref('npx');
+const mcpStdioArgs = ref('-y @modelcontextprotocol/server-everything');
+const mcpMethod = ref('tools/list');
+const mcpParamsJson = ref('{}');
+const mcpBusy = ref(false);
+const mcpOutput = ref('');
+
+async function runMcpCall() {
+  mcpBusy.value = true;
+  mcpOutput.value = '';
+  try {
+    let parsedParams: unknown = {};
+    if (mcpParamsJson.value.trim()) {
+      parsedParams = JSON.parse(mcpParamsJson.value);
+    }
+    if (mcpTransport.value === 'stdio') {
+      const invokeTauri = (
+        window as unknown as {
+          __TAURI_INTERNALS__?: {
+            invoke?: (cmd: string, args: Record<string, unknown>) => Promise<unknown>;
+          };
+        }
+      ).__TAURI_INTERNALS__?.invoke;
+      if (!invokeTauri) {
+        ElMessage.warning('stdio MCP transport requires the Desktop Rust (Tauri) app. Use HTTP/SSE in Web.');
+        return;
+      }
+      const res = await invokeTauri('mcp_stdio_call', {
+        command: mcpStdioCmd.value.trim(),
+        args: mcpStdioArgs.value.trim().split(/\s+/).filter(Boolean),
+        method: mcpMethod.value.trim(),
+        params: parsedParams,
+      });
+      mcpOutput.value = JSON.stringify(res, null, 2);
+      ElMessage.success('MCP stdio call completed');
+      return;
+    }
+
+    const res = await invokeMcpHttp({
+      url: mcpUrl.value.trim(),
+      method: mcpMethod.value.trim(),
+      params: parsedParams,
+    });
+    try {
+      mcpOutput.value = JSON.stringify(JSON.parse(res.body), null, 2);
+    } catch {
+      mcpOutput.value = res.body;
+    }
+    ElMessage.success(`MCP HTTP ${res.statusCode} (${res.durationMs}ms)`);
+  } catch (err) {
+    mcpOutput.value = err instanceof Error ? err.message : 'MCP call failed';
+    ElMessage.error(mcpOutput.value);
+  } finally {
+    mcpBusy.value = false;
+  }
+}
+
+// ==========================================================================
+// 7. AI Assistant (BYOK — Bring Your Own Key)
+// ==========================================================================
+const settingsStore = useSettingsStore();
+const tabsStore = useTabsStore();
+const aiPrompt = ref('POST https://api.example.com/v1/users with name and email JSON body');
+const aiGenerating = ref(false);
+const aiPreviewJson = ref('');
+
+async function handleAiBuildRequest() {
+  if (!aiPrompt.value.trim()) return;
+  aiGenerating.value = true;
+  try {
+    const spec = await aiGenerateHttpRequest(aiPrompt.value.trim(), {
+      provider: (settingsStore.aiConfig.provider || 'local') as AiProviderMode,
+      apiKey: settingsStore.aiConfig.apiKey,
+      model: settingsStore.aiConfig.model,
+      ollamaUrl: settingsStore.aiConfig.ollamaUrl,
+    });
+    aiPreviewJson.value = JSON.stringify(spec, null, 2);
+    tabsStore.addTab({
+      name: spec.name,
+      method: spec.method,
+      url: spec.url,
+      headers: Object.entries(spec.headers || {}).map(([k, v]) => ({
+        id: Math.random().toString(36).slice(2, 10),
+        key: k,
+        value: v,
+        enabled: true,
+      })),
+      body: spec.body ? { mode: 'raw', raw: spec.body, rawType: 'json' } : { mode: 'none' },
+    });
+    emit('update:visible', false);
+    ElMessage.success(`Opened AI-generated request: ${spec.method} ${spec.name}`);
+  } finally {
+    aiGenerating.value = false;
+  }
+}
 </script>
 
 <template>
@@ -1106,7 +1244,196 @@ async function copyText(val: string) {
         </div>
       </el-tab-pane>
 
-      <!-- TAB 5: UUID / Hash / URL / Base64 -->
+      <!-- TAB 5: SDK Client Generator -->
+      <el-tab-pane name="sdk">
+        <template #label>
+          <span class="tab-label"><el-icon><Document /></el-icon> SDK Generator</span>
+        </template>
+        <div class="toolbox-stack tool-fill">
+          <div class="tool-card tool-fill">
+            <div class="tool-card-head">
+              <div class="tool-head-left">
+                <el-select
+                  v-model="sdkCollectionId"
+                  size="small"
+                  placeholder="Select Collection"
+                  style="width: 210px"
+                >
+                  <el-option
+                    v-for="col in ws.collectionTree"
+                    :key="col.id"
+                    :label="col.label"
+                    :value="col.id"
+                  />
+                </el-select>
+                <el-radio-group v-model="sdkTarget" size="small">
+                  <el-radio-button value="ts-fetch">TypeScript Fetch</el-radio-button>
+                  <el-radio-button value="ts-axios">TypeScript Axios</el-radio-button>
+                  <el-radio-button value="go">Go Client</el-radio-button>
+                  <el-radio-button value="python">Python Requests</el-radio-button>
+                </el-radio-group>
+              </div>
+              <div class="tool-head-actions">
+                <el-tag size="small" type="info" effect="plain">
+                  {{ generatedSdk.filename }}
+                </el-tag>
+                <el-button
+                  size="small"
+                  plain
+                  :icon="Download"
+                  @click="downloadSdkFile"
+                >
+                  Download
+                </el-button>
+                <el-button
+                  size="small"
+                  type="primary"
+                  :icon="CopyDocument"
+                  @click="copyText(generatedSdk.code)"
+                >
+                  Copy SDK
+                </el-button>
+              </div>
+            </div>
+            <div class="tool-editor-grow">
+              <CodeEditor
+                :model-value="generatedSdk.code"
+                language="javascript"
+                :rows="16"
+                readonly
+              />
+            </div>
+          </div>
+        </div>
+      </el-tab-pane>
+
+      <!-- TAB 6: MCP Client -->
+      <el-tab-pane name="mcp">
+        <template #label>
+          <span class="tab-label"><el-icon><Operation /></el-icon> MCP Client</span>
+        </template>
+        <div class="toolbox-stack tool-fill">
+          <div class="tool-card">
+            <div class="tool-card-head">
+              <div class="tool-head-left">
+                <el-radio-group v-model="mcpTransport" size="small">
+                  <el-radio-button value="http">HTTP / SSE</el-radio-button>
+                  <el-radio-button value="stdio">stdio (Desktop Rust)</el-radio-button>
+                </el-radio-group>
+                <el-select v-model="mcpMethod" size="small" allow-create filterable style="width: 170px">
+                  <el-option label="tools/list" value="tools/list" />
+                  <el-option label="tools/call" value="tools/call" />
+                  <el-option label="resources/list" value="resources/list" />
+                  <el-option label="resources/read" value="resources/read" />
+                  <el-option label="prompts/list" value="prompts/list" />
+                </el-select>
+              </div>
+              <div class="tool-head-actions">
+                <el-button size="small" type="primary" :loading="mcpBusy" @click="runMcpCall">
+                  Send MCP Request
+                </el-button>
+              </div>
+            </div>
+            <el-input
+              v-if="mcpTransport === 'http'"
+              v-model="mcpUrl"
+              size="small"
+              placeholder="https://your-mcp-server.example.com/mcp"
+            />
+            <div v-else style="display: grid; grid-template-columns: 140px 1fr; gap: 8px">
+              <el-input v-model="mcpStdioCmd" size="small" placeholder="npx / uvx / python" />
+              <el-input v-model="mcpStdioArgs" size="small" placeholder="-y @modelcontextprotocol/server-..." />
+            </div>
+          </div>
+
+          <div class="tool-two-col tool-grow">
+            <div class="tool-card tool-card-stretch">
+              <div class="tool-card-head">
+                <span class="tool-section-title">JSON-RPC Params</span>
+              </div>
+              <div class="tool-editor-grow">
+                <CodeEditor v-model="mcpParamsJson" language="json" :rows="10" />
+              </div>
+            </div>
+            <div class="tool-card tool-card-stretch">
+              <div class="tool-card-head">
+                <span class="tool-section-title">MCP Response</span>
+                <el-button size="small" :icon="CopyDocument" :disabled="!mcpOutput" @click="copyText(mcpOutput)">
+                  Copy
+                </el-button>
+              </div>
+              <div class="tool-editor-grow">
+                <CodeEditor :model-value="mcpOutput" language="json" :rows="10" readonly />
+              </div>
+            </div>
+          </div>
+        </div>
+      </el-tab-pane>
+
+      <!-- TAB 7: AI Assistant (BYOK) -->
+      <el-tab-pane name="ai">
+        <template #label>
+          <span class="tab-label"><el-icon><MagicStick /></el-icon> AI Assistant</span>
+        </template>
+        <div class="toolbox-stack tool-fill">
+          <div class="tool-card">
+            <div class="tool-card-head">
+              <span class="tool-section-title">AI Provider (BYOK — Bring Your Own Key)</span>
+              <el-tag size="small" type="info" effect="plain">
+                Stored locally in your browser
+              </el-tag>
+            </div>
+            <div class="tool-two-col">
+              <el-select v-model="settingsStore.aiConfig.provider" size="small" style="width: 100%">
+                <el-option label="Local Heuristic (No API Key)" value="local" />
+                <el-option label="Google Gemini" value="gemini" />
+                <el-option label="OpenAI (GPT-4o-mini)" value="openai" />
+                <el-option label="Groq" value="groq" />
+                <el-option label="OpenRouter" value="openrouter" />
+                <el-option label="Ollama (Local)" value="ollama" />
+              </el-select>
+              <el-input
+                v-if="settingsStore.aiConfig.provider !== 'local' && settingsStore.aiConfig.provider !== 'ollama'"
+                v-model="settingsStore.aiConfig.apiKey"
+                size="small"
+                show-password
+                placeholder="Paste your Gemini / OpenAI / Groq API key..."
+              />
+              <el-input
+                v-else-if="settingsStore.aiConfig.provider === 'ollama'"
+                v-model="settingsStore.aiConfig.ollamaUrl"
+                size="small"
+                placeholder="http://localhost:11434"
+              />
+            </div>
+          </div>
+
+          <div class="tool-card tool-fill">
+            <div class="tool-card-head">
+              <span class="tool-section-title">Describe API Request in Natural Language</span>
+              <el-button
+                size="small"
+                type="primary"
+                :loading="aiGenerating"
+                @click="handleAiBuildRequest"
+              >
+                Generate &amp; Open in Tab
+              </el-button>
+            </div>
+            <el-input
+              v-model="aiPrompt"
+              type="textarea"
+              :rows="4"
+              placeholder="e.g. POST https://api.stripe.com/v1/customers with email and name"
+            />
+            <div v-if="aiPreviewJson" class="tool-editor-grow">
+              <CodeEditor :model-value="aiPreviewJson" language="json" :rows="8" readonly />
+            </div>
+          </div>
+        </div>
+      </el-tab-pane>
+
+      <!-- TAB 8: UUID / Hash / URL / Base64 -->
       <el-tab-pane name="utils">
         <template #label>
           <span class="tab-label"><el-icon><Operation /></el-icon> UUID / Hash / Encode</span>

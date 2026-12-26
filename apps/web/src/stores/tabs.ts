@@ -235,7 +235,13 @@ export const useTabsStore = defineStore('tabs', () => {
     () => tabs.value.find((t) => t.id === activeTabId.value) ?? tabs.value[0],
   );
 
+  const MAX_OPEN_TABS = 4;
+
   function addTab(partial?: Partial<RequestTab>) {
+    while (tabs.value.length >= MAX_OPEN_TABS) {
+      const evictIdx = tabs.value.findIndex((t) => t.id !== activeTabId.value);
+      tabs.value.splice(evictIdx >= 0 ? evictIdx : 0, 1);
+    }
     const tab = createDefaultTab(partial);
     tabs.value.push(tab);
     activeTabId.value = tab.id;

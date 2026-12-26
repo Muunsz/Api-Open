@@ -54,44 +54,68 @@ function togglePlugin(id: string) {
   >
     <el-tabs class="compact-tabs">
       <el-tab-pane label="Themes">
-        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px">
+        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px">
           <div
             v-for="th in THEME_PRESETS"
             :key="th.id"
-            style="border: 1px solid var(--ao-border); border-radius: 8px; padding: 10px"
+            :style="{
+              border: settings.activeThemePlugin === th.id ? `1px solid ${th.accent}` : '1px solid var(--ao-border)',
+              borderRadius: '10px',
+              padding: '14px',
+              background: 'var(--ao-surface-2)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '8px',
+            }"
           >
-            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px">
+            <div :style="{ height: '4px', borderRadius: '999px', background: th.accent, width: '100%' }" />
+            <div style="display: flex; align-items: center; gap: 8px">
               <span :style="{ width: '12px', height: '12px', borderRadius: '50%', background: th.accent, display: 'inline-block' }" />
-              <strong>{{ th.name }}</strong>
+              <strong style="font-size: 13.5px">{{ th.name }}</strong>
             </div>
-            <div style="font-size: 12px; opacity: 0.75; margin-bottom: 8px">{{ th.desc }}</div>
+            <div style="font-size: 12px; color: var(--ao-text-muted); flex: 1">{{ th.desc }}</div>
             <el-button
-              size="small"
+              size="default"
               :type="settings.activeThemePlugin === th.id ? 'success' : 'primary'"
               plain
               :icon="settings.activeThemePlugin === th.id ? Check : undefined"
               @click="applyThemePreset(th)"
             >
-              {{ settings.activeThemePlugin === th.id ? 'Active' : 'Apply' }}
+              {{ settings.activeThemePlugin === th.id ? 'Active Theme' : 'Apply Theme' }}
             </el-button>
           </div>
         </div>
       </el-tab-pane>
 
       <el-tab-pane label="Plugins">
-        <div style="display: flex; flex-direction: column; gap: 8px">
+        <div style="display: flex; flex-direction: column; gap: 10px">
           <div
             v-for="pl in COMMUNITY_PLUGINS"
             :key="pl.id"
-            style="display: flex; justify-content: space-between; align-items: center; border: 1px solid var(--ao-border); border-radius: 8px; padding: 10px"
+            style="
+              display: flex;
+              justify-content: space-between;
+              align-items: center;
+              gap: 12px;
+              border: 1px solid var(--ao-border);
+              border-radius: 10px;
+              padding: 14px 16px;
+              background: var(--ao-surface-2);
+            "
           >
             <div>
-              <strong>{{ pl.name }}</strong>
-              <div style="font-size: 12px; opacity: 0.75">{{ pl.desc }}</div>
+              <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px">
+                <strong style="font-size: 13.5px">{{ pl.name }}</strong>
+                <el-tag v-if="installedPlugins.includes(pl.id)" size="small" type="success" effect="plain">
+                  Enabled
+                </el-tag>
+              </div>
+              <div style="font-size: 12px; color: var(--ao-text-muted)">{{ pl.desc }}</div>
             </div>
             <el-button
-              size="small"
-              :type="installedPlugins.includes(pl.id) ? 'success' : 'default'"
+              size="default"
+              :type="installedPlugins.includes(pl.id) ? 'success' : 'primary'"
+              plain
               @click="togglePlugin(pl.id)"
             >
               {{ installedPlugins.includes(pl.id) ? 'Installed' : 'Install' }}

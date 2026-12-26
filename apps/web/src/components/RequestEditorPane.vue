@@ -367,10 +367,13 @@ async function handleAiGenerateTests() {
       </el-tab-pane>
 
       <el-tab-pane label="Authorization" name="auth">
-        <el-form label-width="110px" size="small" style="max-width: 520px">
-          <el-form-item label="Auth Type">
+        <div class="req-auth-split">
+          <div class="req-panel-card req-auth-sidebar">
+            <div class="req-auth-side-label">Auth Type</div>
             <el-select
               :model-value="tab.auth.type"
+              size="default"
+              style="width: 100%"
               @update:model-value="
                 (val: string) => {
                   if (val === 'none') tab.auth = { type: 'none' };
@@ -464,7 +467,30 @@ async function handleAiGenerateTests() {
               <el-option label="JWT" value="jwt" />
               <el-option label="NTLM Auth" value="ntlm" />
             </el-select>
-          </el-form-item>
+            <div class="req-auth-hint">
+              <template v-if="tab.auth.type === 'none'">
+                This request does not send any authorization credentials.
+              </template>
+              <template v-else-if="tab.auth.type === 'inherit'">
+                Uses the authorization configured on the parent collection.
+              </template>
+              <template v-else-if="tab.auth.type === 'bearer'">
+                Sends <code>Authorization: Bearer &lt;token&gt;</code> header automatically.
+              </template>
+              <template v-else-if="tab.auth.type === 'basic'">
+                Encodes username and password as Base64 in the <code>Authorization: Basic</code> header.
+              </template>
+              <template v-else-if="tab.auth.type === 'apikey'">
+                Appends your API key to the request headers or query parameters.
+              </template>
+              <template v-else>
+                Configure the parameters on the right to generate authorization automatically.
+              </template>
+            </div>
+          </div>
+
+          <div v-if="tab.auth.type !== 'none'" class="req-panel-card req-auth-main">
+            <el-form label-position="top" size="default" class="req-card-form req-auth-grid">
 
           <el-alert
             v-if="tab.auth.type === 'inherit'"
@@ -480,9 +506,10 @@ async function handleAiGenerateTests() {
           />
 
           <template v-if="tab.auth.type === 'bearer'">
-            <el-form-item label="Token">
+            <el-form-item label="Token" class="req-auth-span-full">
               <el-input
                 v-model="tab.auth.token"
+                size="default"
                 placeholder="Bearer token or {{token}}"
                 show-password
               />
@@ -713,7 +740,9 @@ async function handleAiGenerateTests() {
               <el-input v-model="tab.auth.workstation" placeholder="Optional" />
             </el-form-item>
           </template>
-        </el-form>
+            </el-form>
+          </div>
+        </div>
       </el-tab-pane>
 
       <el-tab-pane label="Headers" name="headers">
@@ -938,32 +967,58 @@ async function handleAiGenerateTests() {
       </el-tab-pane>
 
       <el-tab-pane label="Settings" name="settings">
-        <el-form label-width="190px" size="small" style="max-width: 520px">
-          <el-form-item label="Follow Redirects">
-            <el-switch v-model="tab.settings.followRedirects" />
-          </el-form-item>
-          <el-form-item label="Max Redirects">
+        <div class="req-settings-grid">
+          <div class="req-setting-item">
+            <div class="req-setting-info">
+              <span class="req-setting-label">Follow Redirects</span>
+              <span class="req-setting-desc">Automatically follow HTTP 3xx responses</span>
+            </div>
+            <el-switch v-model="tab.settings.followRedirects" size="small" />
+          </div>
+
+          <div class="req-setting-item">
+            <div class="req-setting-info">
+              <span class="req-setting-label">Max Redirects</span>
+              <span class="req-setting-desc">Maximum redirect hops per request</span>
+            </div>
             <el-input-number
               v-model="tab.settings.maxRedirects"
+              size="small"
               :min="0"
               :max="20"
             />
-          </el-form-item>
-          <el-form-item label="Verify SSL Certificate">
-            <el-switch v-model="tab.settings.verifySsl" />
-          </el-form-item>
-          <el-form-item label="Request Timeout (ms)">
+          </div>
+
+          <div class="req-setting-item">
+            <div class="req-setting-info">
+              <span class="req-setting-label">Verify SSL Certificate</span>
+              <span class="req-setting-desc">Validate TLS/SSL certificates on HTTPS</span>
+            </div>
+            <el-switch v-model="tab.settings.verifySsl" size="small" />
+          </div>
+
+          <div class="req-setting-item">
+            <div class="req-setting-info">
+              <span class="req-setting-label">Request Timeout (ms)</span>
+              <span class="req-setting-desc">Abort request if no response within limit</span>
+            </div>
             <el-input-number
               v-model="tab.settings.timeoutMs"
+              size="small"
               :min="500"
               :max="30000"
               :step="500"
             />
-          </el-form-item>
-          <el-form-item label="Auto-encode URL">
-            <el-switch v-model="tab.settings.encodeUrl" />
-          </el-form-item>
-        </el-form>
+          </div>
+
+          <div class="req-setting-item">
+            <div class="req-setting-info">
+              <span class="req-setting-label">Auto-encode URL</span>
+              <span class="req-setting-desc">Encode special characters in URL &amp; query</span>
+            </div>
+            <el-switch v-model="tab.settings.encodeUrl" size="small" />
+          </div>
+        </div>
       </el-tab-pane>
 
       <el-tab-pane
@@ -1037,22 +1092,151 @@ async function handleAiGenerateTests() {
   padding: 12px 16px;
 }
 .request-pane :deep(.el-tabs__header) {
-  margin: 0 0 10px;
+  margin: 0 0 12px;
 }
 .request-pane :deep(.el-tabs__nav-wrap::after) {
   height: 1px;
   background-color: var(--ao-border);
 }
+.request-pane :deep(.el-tabs__nav) {
+  gap: 4px;
+}
+.request-pane :deep(.el-tabs__active-bar) {
+  height: 2px;
+  border-radius: 2px;
+}
 .request-pane :deep(.el-tabs__item) {
-  height: 32px;
-  line-height: 32px;
-  padding: 0 12px;
+  height: 30px;
+  line-height: 30px;
+  padding: 0 11px !important;
+  margin-bottom: 4px;
+  border-radius: 6px;
   font-size: 12.5px;
   font-weight: 500;
-  transition: color 0.15s ease;
+  color: var(--ao-text-muted);
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+.request-pane :deep(.el-tabs__item:hover) {
+  color: var(--ao-text);
+  background: var(--ao-hover);
+}
+.request-pane :deep(.el-tabs__item:focus),
+.request-pane :deep(.el-tabs__item:focus-visible) {
+  outline: none !important;
+  box-shadow: none !important;
 }
 .request-pane :deep(.el-tabs__item.is-active) {
+  color: var(--el-color-primary);
+  background: color-mix(in srgb, var(--el-color-primary) 10%, transparent);
   font-weight: 600;
+}
+.req-panel-card {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 14px 16px;
+  border-radius: 8px;
+  border: 1px solid var(--ao-border);
+  background: var(--ao-surface-2);
+}
+.req-auth-split {
+  display: grid;
+  grid-template-columns: 290px minmax(0, 1fr);
+  gap: 14px;
+  align-items: stretch;
+  width: 100%;
+}
+.req-auth-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px;
+}
+.req-auth-side-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ao-text-muted);
+}
+.req-auth-hint {
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--ao-text-muted);
+  padding-top: 8px;
+  margin-top: auto;
+  border-top: 1px solid var(--ao-border);
+}
+.req-auth-hint code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  color: var(--ao-text);
+}
+.req-auth-main {
+  min-width: 0;
+  padding: 16px 20px;
+}
+.req-auth-main :deep(.el-input__wrapper),
+.req-auth-main :deep(.el-select__wrapper),
+.req-auth-sidebar :deep(.el-select__wrapper) {
+  min-height: 36px;
+  font-size: 13px;
+}
+.req-auth-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 20px;
+}
+.req-auth-span-full,
+.req-auth-grid :deep(.el-alert),
+.req-auth-grid :deep(.el-form-item:has(.el-button)) {
+  grid-column: 1 / -1;
+}
+@media (max-width: 820px) {
+  .req-auth-split,
+  .req-auth-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.req-card-form :deep(.el-form-item) {
+  margin-bottom: 12px;
+}
+.req-card-form :deep(.el-form-item__label) {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ao-text-muted);
+  padding-bottom: 4px;
+}
+.req-card-form :deep(.el-form-item:last-child) {
+  margin-bottom: 0;
+}
+.req-settings-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 10px;
+  width: 100%;
+}
+.req-setting-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--ao-border);
+  background: var(--ao-surface-2);
+}
+.req-setting-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.req-setting-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ao-text);
+}
+.req-setting-desc {
+  font-size: 11.5px;
+  color: var(--ao-text-muted);
 }
 .body-controls {
   display: flex;

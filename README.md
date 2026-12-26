@@ -33,9 +33,26 @@
 
 **Api-Open** adalah platform open-source untuk mendesain, menguji, me-mock, dan mendokumentasikan API (seperti Postman / Hoppscotch) dengan dukungan **Web Cloud** maupun **Native Desktop**.
 
-Proyek ini menyediakan arsitektur **V1 & V2** dalam satu monorepo:
-- **V2 (Recommended):** Backend **Go (`apps/api-go`)** yang ringan dan bebas cold-start + Desktop **Rust Tauri v2 (`apps/desktop-rust`)** yang hemat RAM dan bisa menembak API lokal secara langsung tanpa CORS.
-- **V1 (Legacy/Compatibility):** Backend **NestJS + Prisma (`apps/api`)** + Desktop **Electron (`apps/desktop`)**.
+### V1 vs V2 — Mengapa Pindah ke V2?
+
+Proyek ini menyediakan dua generasi arsitektur dalam satu monorepo (serta branch arsip `open/v1` untuk V1 murni):
+
+| Komponen | V1 (Legacy) | V2 (Recommended) |
+| :--- | :--- | :--- |
+| **Backend** | `apps/api` — NestJS + TypeScript + Prisma ORM | `apps/api-go` — Go + Gin + GORM |
+| **Desktop** | `apps/desktop` — Electron (Chromium + Node.js) | `apps/desktop-rust` — Rust + Tauri v2 (OS WebView) |
+| **Frontend Web** | `apps/web` — Vue 3 + TypeScript + Pinia | `apps/web` — Vue 3 + TypeScript + Pinia *(dipakai bersama)* |
+| **Database & Auth** | Supabase PostgreSQL + Supabase Auth | Supabase PostgreSQL + Supabase Auth *(schema sama, tanpa migrasi ulang)* |
+
+#### Alasan Utama Perubahan ke V2:
+1. **Menghilangkan Cold Start & Connection Exhaustion (Go vs NestJS + Prisma):**
+   - Pada V1 (NestJS + Prisma), saat trafik/hit paralel melonjak (misalnya Collection Runner atau Load Test), inisialisasi modul NestJS + koneksi `PrismaClient` jauh lebih berat dan rentan menghabiskan batas koneksi PostgreSQL.
+   - **V2 (`apps/api-go`)** menggunakan goroutine Go yang sangat ringan, startup instan, konsumsi memori kecil, serta connection pool terpusat (`GORM` dengan `PreferSimpleProtocol: true`) yang stabil untuk Supabase Transaction Pooler.
+2. **Aplikasi Desktop Jauh Lebih Ringan & Cepat (Rust Tauri v2 vs Electron):**
+   - Pada V1 (Electron), aplikasi membundel Chromium & Node.js penuh sehingga ukuran installer (~170–220 MB) dan penggunaan RAM cukup besar.
+   - **V2 (`apps/desktop-rust`)** memakai WebView bawaan OS sehingga ukuran installer jauh lebih kecil, penggunaan RAM hemat, startup instan, serta mampu menembak API target langsung dari mesin lokal (`reqwest` + `rustls-tls`) — bebas CORS, bebas antrean proxy cloud, dan ideal untuk `localhost` maupun API internal.
+3. **100% Kompatibel dengan Data V1:**
+   - Seluruh tabel database Supabase, autentikasi OAuth, koleksi, environment, dan UI Vue 3 tetap kompatibel penuh antara V1 dan V2.
 
 ---
 

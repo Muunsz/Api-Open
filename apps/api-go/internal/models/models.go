@@ -188,3 +188,34 @@ type Monitor struct {
 }
 
 func (Monitor) TableName() string { return "Monitor" }
+
+type WorkspaceApiKey struct {
+	ID          string     `gorm:"column:id;primaryKey" json:"id"`
+	WorkspaceID string     `gorm:"column:workspaceId;index" json:"workspaceId"`
+	Name        string     `gorm:"column:name" json:"name"`
+	KeyPrefix   string     `gorm:"column:keyPrefix" json:"keyPrefix"`
+	KeyHash     string     `gorm:"column:keyHash;uniqueIndex" json:"-"`
+	Role        string     `gorm:"column:role" json:"role"`
+	CreatedBy   string     `gorm:"column:createdBy" json:"createdBy"`
+	LastUsedAt  *time.Time `gorm:"column:lastUsedAt" json:"lastUsedAt"`
+	CreatedAt   time.Time  `gorm:"column:createdAt" json:"createdAt"`
+}
+
+func (WorkspaceApiKey) TableName() string { return "WorkspaceApiKey" }
+
+type CollectionPullRequest struct {
+	ID                 string     `gorm:"column:id;primaryKey" json:"id"`
+	WorkspaceID        string     `gorm:"column:workspaceId;index" json:"workspaceId"`
+	SourceCollectionID string     `gorm:"column:sourceCollectionId" json:"sourceCollectionId"`
+	TargetCollectionID string     `gorm:"column:targetCollectionId" json:"targetCollectionID"`
+	Title              string     `gorm:"column:title" json:"title"`
+	Description        *string    `gorm:"column:description" json:"description"`
+	Status             string     `gorm:"column:status" json:"status"` // OPEN, MERGED, CLOSED
+	AuthorID           string     `gorm:"column:authorId" json:"authorId"`
+	AuthorEmail        string     `gorm:"column:authorEmail" json:"authorEmail"`
+	MergedAt           *time.Time `gorm:"column:mergedAt" json:"mergedAt"`
+	CreatedAt          time.Time  `gorm:"column:createdAt" json:"createdAt"`
+	UpdatedAt          time.Time  `gorm:"column:updatedAt" json:"updatedAt"`
+}
+
+func (CollectionPullRequest) TableName() string { return "CollectionPullRequest" }

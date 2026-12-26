@@ -539,6 +539,7 @@ function createWindow() {
     minWidth: 960,
     minHeight: 640,
     title: 'Api-Open',
+    frame: false,
     ...(appIcon ? { icon: appIcon } : {}),
     autoHideMenuBar: true,
     webPreferences: {
@@ -684,6 +685,25 @@ if (!app.requestSingleInstanceLock()) {
     setupApplicationMenu();
 
     ipcMain.handle('api-open:get-version', () => app.getVersion());
+    ipcMain.handle('api-open:window-minimize', (event) => {
+      BrowserWindow.fromWebContents(event.sender)?.minimize();
+    });
+    ipcMain.handle('api-open:window-toggle-maximize', (event) => {
+      const target = BrowserWindow.fromWebContents(event.sender);
+      if (!target) return false;
+      if (target.isMaximized()) {
+        target.unmaximize();
+        return false;
+      }
+      target.maximize();
+      return true;
+    });
+    ipcMain.handle('api-open:window-close', (event) => {
+      BrowserWindow.fromWebContents(event.sender)?.close();
+    });
+    ipcMain.handle('api-open:window-is-maximized', (event) =>
+      Boolean(BrowserWindow.fromWebContents(event.sender)?.isMaximized()),
+    );
 
     let oauthLoopbackServer = null;
     ipcMain.handle('api-open:oauth-start', async () => {

@@ -62,6 +62,7 @@ function loadSettings(): AppSettings {
 export const useSettingsStore = defineStore('settings', () => {
   const initial = loadSettings();
   const theme = ref<ThemeMode>(initial.theme);
+  const mainWorkspaceHidden = ref(false);
   const accentColor = ref<string>(initial.accentColor);
   const interceptor = ref<InterceptorMode>(initial.interceptor);
   const queryEncoding = ref<QueryEncodingMode>(initial.queryEncoding);
@@ -272,6 +273,7 @@ export const useSettingsStore = defineStore('settings', () => {
 
   return {
     theme,
+    mainWorkspaceHidden,
     effectiveTheme,
     accentColor,
     interceptor,

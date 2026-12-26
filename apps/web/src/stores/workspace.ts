@@ -279,7 +279,43 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       workspace?: { id: string; name: string; type: string };
     }>
   >([]);
-  let invitePollTimer: number | null = null;
+  let inviteRealtimeChannel: ReturnType<NonNullable<typeof supabase>['channel']> | null = null;
+  let lastInviteSyncAt = 0;
+  const INVITE_SYNC_TTL_MS = 5 * 60_000;
+
+  function stopInvitationRealtime() {
+    if (inviteRealtimeChannel && supabase) {
+      supabase.removeChannel(inviteRealtimeChannel);
+      inviteRealtimeChannel = null;
+    }
+  }
+
+  function startInvitationRealtime() {
+    if (!supabase || !accessToken.value || inviteRealtimeChannel) return;
+    const myEmail = (user.value?.email ?? '').trim().toLowerCase();
+    const myId = user.value?.id ?? '';
+    inviteRealtimeChannel = supabase
+      .channel(`workspace-invitations-${myId || 'anon'}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'WorkspaceInvitation' },
+        (payload) => {
+          const row = (payload.new || payload.old) as
+            | { email?: string; userId?: string }
+            | undefined;
+          const rowEmail = (row?.email ?? '').trim().toLowerCase();
+          if (
+            !row ||
+            (!rowEmail && !row.userId) ||
+            (myEmail && rowEmail === myEmail) ||
+            (myId && row.userId === myId)
+          ) {
+            void loadPendingInvitations();
+          }
+        },
+      )
+      .subscribe();
+  }
   const isAuthenticated = computed(() => Boolean(accessToken.value && user.value));
   const currentUserRole = computed(() => {
     const wsObj = workspaces.value.find((w) => w.id === activeWorkspaceId.value);
@@ -476,10 +512,12 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         }
         await loadWorkspaces();
         loadPendingInvitations();
+        startInvitationRealtime();
         if (event === 'SIGNED_IN' && !needsPasswordSetup.value) {
           maybeSendOAuthSetPasswordEmail(user.value);
         }
       } else {
+        stopInvitationRealtime();
         clearSessionState();
       }
     });
@@ -497,27 +535,18 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     if (accessToken.value) {
       await loadWorkspaces();
       loadPendingInvitations();
+      startInvitationRealtime();
       if (!needsPasswordSetup.value) {
         maybeSendOAuthSetPasswordEmail(user.value);
       }
     }
 
-    if (typeof window !== 'undefined' && invitePollTimer === null) {
-      invitePollTimer = window.setInterval(() => {
-        if (
-          accessToken.value &&
-          (typeof document === 'undefined' ||
-            document.visibilityState === 'visible')
-        ) {
-          loadPendingInvitations();
-        }
-      }, 15000);
-    }
-
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible' && accessToken.value) {
-          loadPendingInvitations();
+          if (Date.now() - lastInviteSyncAt >= INVITE_SYNC_TTL_MS) {
+            loadPendingInvitations();
+          }
           if (
             lastWorkspaceSyncAt > 0 &&
             Date.now() - lastWorkspaceSyncAt >= WORKSPACE_SYNC_TTL_MS
@@ -783,6 +812,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       pendingInvitations.value = await workspaceApi.listPendingInvitations(
         accessToken.value,
       );
+      lastInviteSyncAt = Date.now();
     } catch {
       // keep existing invitations if offline
     }
@@ -817,6 +847,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     needsEmailVerification.value = false;
     pendingVerificationEmail.value = '';
     pendingInvitations.value = [];
+    stopInvitationRealtime();
     clearSessionState();
     if (!supabase) return;
     try {
