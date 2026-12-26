@@ -1826,7 +1826,8 @@ defineExpose({
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  flex-wrap: nowrap;
+  gap: 5px;
   border-bottom: 1px solid var(--ao-border);
   margin-bottom: 8px;
   padding: 2px 0 8px;
@@ -1836,14 +1837,15 @@ defineExpose({
 .sidebar-col-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 10px;
+  gap: 4px;
+  height: 26px;
+  padding: 0 7px;
+  flex-shrink: 0;
   border-radius: 6px;
   border: 1px solid transparent;
   background: transparent;
   color: var(--ao-text-muted);
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
@@ -1864,16 +1866,18 @@ defineExpose({
 .sidebar-top-right {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  justify-content: flex-end;
+  gap: 4px;
+  flex: 1 1 0;
   min-width: 0;
-  flex-shrink: 1;
+  overflow: hidden;
 }
 .sidebar-icon-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   border-radius: 6px;
   border: 1px solid var(--ao-border);
   background: var(--ao-surface-2);
@@ -1898,16 +1902,18 @@ defineExpose({
 .sidebar-env-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
+  flex: 0 1 100%;
   min-width: 0;
-  max-width: 128px;
-  height: 28px;
-  padding: 0 9px;
+  max-width: 125px;
+  height: 26px;
+  padding: 0 7px;
+  overflow: hidden;
   border-radius: 6px;
   border: 1px solid var(--ao-border);
   background: var(--ao-surface-2);
   color: var(--ao-text);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 500;
   cursor: pointer;
   transition: border-color 0.15s ease;
@@ -1916,6 +1922,8 @@ defineExpose({
   border-color: var(--el-color-primary);
 }
 .sidebar-env-name {
+  flex: 1 1 0;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
