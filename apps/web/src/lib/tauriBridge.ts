@@ -29,6 +29,16 @@ export function initTauriDesktopShim(): void {
     (payload: { sessionId?: string; code: number | null }) => void
   >();
   const terminalCwds = new Map<string, string>();
+  const deepLinkListeners = new Set<(url: string) => void>();
+  w.__apiOpenDispatchDeepLink = (url: string) => {
+    for (const cb of deepLinkListeners) {
+      try {
+        cb(url);
+      } catch {
+        // ignore listener errors
+      }
+    }
+  };
 
   const executeRequest = (payload: {
     method: string;
@@ -86,9 +96,13 @@ export function initTauriDesktopShim(): void {
     windowClose: () => invoke('window_close'),
     windowIsMaximized: () => invoke('window_is_maximized'),
     windowStartDragging: () => invoke('window_start_dragging'),
-    openExternal: (url: string) => {
-      window.open(url, '_blank', 'noopener');
-      return Promise.resolve(true);
+    openExternal: (url: string) => invoke('open_external', { url }),
+    startOAuthLoopback: () => invoke('start_oauth_loopback'),
+    onDeepLink: (callback: (url: string) => void) => {
+      deepLinkListeners.add(callback);
+      return () => {
+        deepLinkListeners.delete(callback);
+      };
     },
     executeRequest,
     executeHttpRequest: executeRequest,

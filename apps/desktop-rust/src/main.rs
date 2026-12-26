@@ -10,6 +10,7 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
+use tauri::Manager;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -434,6 +435,177 @@ async fn mcp_stdio_call(
 }
 
 #[tauri::command]
+fn open_external(url: String) -> Result<bool, String> {
+    if !url.starts_with("https://") && !url.starts_with("http://") {
+        return Ok(false);
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        let mut candidates = vec![
+            r"C:\Program Files\Google\Chrome\Application\chrome.exe".to_string(),
+            r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe".to_string(),
+        ];
+        if let Ok(local_app) = std::env::var("LOCALAPPDATA") {
+            candidates.push(format!(r"{}\Google\Chrome\Application\chrome.exe", local_app));
+        }
+        for chrome in candidates {
+            if std::path::Path::new(&chrome).exists() {
+                if Command::new(&chrome).arg(&url).spawn().is_ok() {
+                    return Ok(true);
+                }
+            }
+        }
+        Command::new("cmd")
+            .args(["/C", "start", "", &url])
+            .spawn()
+            .map_err(|e| format!("Failed to open browser: {}", e))?;
+        return Ok(true);
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        Command::new("open")
+            .arg(&url)
+            .spawn()
+            .map_err(|e| format!("Failed to open browser: {}", e))?;
+        return Ok(true);
+    }
+
+    #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+    {
+        Command::new("xdg-open")
+            .arg(&url)
+            .spawn()
+            .map_err(|e| format!("Failed to open browser: {}", e))?;
+        return Ok(true);
+    }
+}
+
+static OAUTH_STOP_FLAG: OnceLock<Mutex<Option<Arc<AtomicBool>>>> = OnceLock::new();
+
+#[tauri::command]
+async fn start_oauth_loopback(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
+    let flag_lock = OAUTH_STOP_FLAG.get_or_init(|| Mutex::new(None));
+    if let Ok(mut guard) = flag_lock.lock() {
+        if let Some(prev) = guard.take() {
+            prev.store(true, Ordering::SeqCst);
+        }
+    }
+
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .map_err(|e| format!("Failed to bind OAuth loopback listener: {}", e))?;
+    let addr = listener
+        .local_addr()
+        .map_err(|e| format!("Failed to read OAuth loopback address: {}", e))?;
+    let _ = listener.set_nonblocking(true);
+
+    let stop_flag = Arc::new(AtomicBool::new(false));
+    if let Ok(mut guard) = flag_lock.lock() {
+        *guard = Some(stop_flag.clone());
+    }
+
+    let app_handle = app.clone();
+    std::thread::spawn(move || {
+        let started = Instant::now();
+        while !stop_flag.load(Ordering::SeqCst) && started.elapsed().as_secs() < 300 {
+            match listener.accept() {
+                Ok((mut stream, _)) => {
+                    let mut buf = [0u8; 8192];
+                    let n = stream.read(&mut buf).unwrap_or(0);
+                    let req_str = String::from_utf8_lossy(&buf[..n]);
+                    let first_line = req_str.lines().next().unwrap_or("");
+                    let req_path = first_line.split_whitespace().nth(1).unwrap_or("/");
+
+                    if req_path.starts_with("/auth/token") {
+                        let qs = req_path.split_once('?').map(|x| x.1).unwrap_or("");
+                        if !qs.is_empty() {
+                            let deep_link = format!("apiopen://auth/callback?{}", qs);
+                            if let Some(win) = app_handle.get_webview_window("main") {
+                                let _ = win.set_focus();
+                                let js = format!(
+                                    "window.__apiOpenDispatchDeepLink && window.__apiOpenDispatchDeepLink({})",
+                                    serde_json::to_string(&deep_link).unwrap_or_else(|_| "\"\"".to_string())
+                                );
+                                let _ = win.eval(&js);
+                            }
+                        }
+                        let body = r#"{"ok":true}"#;
+                        let resp = format!(
+                            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                            body.len(),
+                            body
+                        );
+                        let _ = stream.write_all(resp.as_bytes());
+                        stop_flag.store(true, Ordering::SeqCst);
+                        break;
+                    } else if req_path.starts_with("/auth/callback") {
+                        let qs = req_path.split_once('?').map(|x| x.1).unwrap_or("");
+                        let has_code = qs.contains("code=") || qs.contains("access_token=");
+                        if has_code {
+                            let deep_link = format!("apiopen://auth/callback?{}", qs);
+                            if let Some(win) = app_handle.get_webview_window("main") {
+                                let _ = win.set_focus();
+                                let js = format!(
+                                    "window.__apiOpenDispatchDeepLink && window.__apiOpenDispatchDeepLink({})",
+                                    serde_json::to_string(&deep_link).unwrap_or_else(|_| "\"\"".to_string())
+                                );
+                                let _ = win.eval(&js);
+                            }
+                        }
+                        let html = r#"<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Api-Open Login</title></head>
+<body style="font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#0f172a;color:#f8fafc;">
+  <div style="text-align:center;padding:24px;max-width:420px;border:1px solid #334155;border-radius:12px;background:#1e293b;">
+    <h2 style="margin:0 0 8px;">Login Berhasil</h2>
+    <p id="msg" style="margin:0;color:#cbd5e1;font-size:14px;">Mengembalikan sesi ke Api-Open Desktop...</p>
+  </div>
+  <script>
+    (function () {
+      var hash = window.location.hash ? window.location.hash.slice(1) : '';
+      var search = window.location.search ? window.location.search.slice(1) : '';
+      var combined = [search, hash].filter(Boolean).join('&');
+      if (combined) {
+        fetch('/auth/token?' + combined).then(function () {
+          document.getElementById('msg').textContent = 'Berhasil! Anda dapat menutup tab ini dan kembali ke aplikasi Api-Open Desktop.';
+        });
+      } else {
+        document.getElementById('msg').textContent = 'Selesai! Anda dapat menutup tab ini.';
+      }
+    })();
+  </script>
+</body>
+</html>"#;
+                        let resp = format!(
+                            "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                            html.len(),
+                            html
+                        );
+                        let _ = stream.write_all(resp.as_bytes());
+                        if has_code {
+                            stop_flag.store(true, Ordering::SeqCst);
+                            break;
+                        }
+                    } else {
+                        let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                    }
+                }
+                Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    std::thread::sleep(std::time::Duration::from_millis(25));
+                }
+                Err(_) => break,
+            }
+        }
+    });
+
+    Ok(serde_json::json!({
+        "ok": true,
+        "callbackUrl": format!("http://127.0.0.1:{}/auth/callback", addr.port())
+    }))
+}
+
+#[tauri::command]
 fn window_minimize(window: tauri::Window) {
     let _ = window.minimize();
 }
@@ -482,7 +654,9 @@ fn main() {
             window_toggle_maximize,
             window_close,
             window_is_maximized,
-            window_start_dragging
+            window_start_dragging,
+            open_external,
+            start_oauth_loopback
         ])
         .run(tauri::generate_context!())
         .expect("error while running Api-Open V2 (Rust)");

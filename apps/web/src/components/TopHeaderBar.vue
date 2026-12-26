@@ -424,7 +424,7 @@ async function handleDeleteWorkspaceOption(id: string, name: string) {
           class="desktop-version-dot"
           :aria-label="`Api-Open Desktop v${desktopAppVersion}`"
         >
-          v
+          v{{ desktopAppVersion }}
         </span>
       </el-tooltip>
     </div>
@@ -989,8 +989,9 @@ async function handleDeleteWorkspaceOption(id: string, name: string) {
 }
 .desktop-version-dot {
   flex-shrink: 0;
-  width: 24px;
+  width: auto;
   height: 24px;
+  padding: 0 9px;
   border-radius: 999px;
   border: 1px solid var(--ao-border);
   background: var(--ao-surface-elevated);
