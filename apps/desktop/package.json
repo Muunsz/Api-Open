@@ -2,7 +2,8 @@
   "name": "@api-open/desktop",
   "version": "2.1.2",
   "description": "Api-Open Desktop Client",
-  "author": "Api-Open",
+  "homepage": "https://github.com/Muunsz/Api-Open",
+  "author": "Api-Open <support@api-open.dev>",
   "private": true,
   "main": "main.js",
   "scripts": {
@@ -50,8 +51,9 @@
       "icon": "../web/public/API-OPEN-LOGO.png"
     },
     "linux": {
-      "target": "AppImage",
+      "target": "deb",
       "category": "Development",
+      "maintainer": "Api-Open <support@api-open.dev>",
       "icon": "../web/public/API-OPEN-LOGO.png"
     }
   }
