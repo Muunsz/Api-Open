@@ -82,7 +82,7 @@ jobs:
             asset_name: Api-Open-Electron-macOS.dmg
           - os: ubuntu-latest
             platform: linux
-            asset_name: Api-Open-Electron-Linux.AppImage
+            asset_name: Api-Open-Electron-Linux.deb
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
@@ -110,7 +110,11 @@ jobs:
             npm version "$VERSION" --no-git-tag-version --allow-same-version
           fi
           npm install --no-workspaces --no-audit --no-fund
-          npx electron-builder --${{ matrix.platform }} --publish never
+          if [ "${{ matrix.platform }}" = "linux" ]; then
+            npx electron-builder --linux deb --publish never
+          else
+            npx electron-builder --${{ matrix.platform }} --publish never
+          fi
       - name: Collect Electron artifact
         shell: bash
         run: |
@@ -120,7 +124,7 @@ jobs:
           elif [ "${{ matrix.platform }}" = "mac" ]; then
             FILE=$(find apps/desktop/dist -maxdepth 1 -name "*.dmg" | head -n 1)
           else
-            FILE=$(find apps/desktop/dist -maxdepth 1 -name "*.AppImage" | head -n 1)
+            FILE=$(find apps/desktop/dist -maxdepth 1 -name "*.deb" | head -n 1)
           fi
           cp "$FILE" "release-assets/${{ matrix.asset_name }}"
       - uses: actions/upload-artifact@v7
@@ -142,7 +146,7 @@ jobs:
             asset_name: Api-Open-Rust-macOS.dmg
           - os: ubuntu-latest
             platform: linux
-            asset_name: Api-Open-Rust-Linux.AppImage
+            asset_name: Api-Open-Rust-Linux.deb
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
@@ -184,7 +188,7 @@ jobs:
           elif [ "${{ matrix.platform }}" = "mac" ]; then
             npx --yes @tauri-apps/cli@^2 build --bundles dmg
           else
-            npx --yes @tauri-apps/cli@^2 build --bundles appimage
+            npx --yes @tauri-apps/cli@^2 build --bundles deb
           fi
       - name: Collect Rust artifact
         shell: bash
@@ -195,7 +199,7 @@ jobs:
           elif [ "${{ matrix.platform }}" = "mac" ]; then
             FILE=$(find apps/desktop-rust/target/release/bundle -name "*.dmg" | head -n 1)
           else
-            FILE=$(find apps/desktop-rust/target/release/bundle -name "*.AppImage" | head -n 1)
+            FILE=$(find apps/desktop-rust/target/release/bundle -name "*.deb" | head -n 1)
           fi
           cp "$FILE" "release-assets/${{ matrix.asset_name }}"
       - uses: actions/upload-artifact@v7

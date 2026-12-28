@@ -4,7 +4,6 @@ import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { Download } from "@element-plus/icons-vue";
 import { ElMessage } from "element-plus";
 import {
-  downloadDesktopEditionScript,
   downloadLinuxLauncherScript,
   downloadMacLauncherScript,
   downloadWindowsLauncherScript,
@@ -95,29 +94,8 @@ function downloadLauncherFor(os: OsKey) {
   }
 }
 
-let cachedReleaseAssets: Map<string, string> | null = null;
-
-async function getReleaseAssetsMap(): Promise<Map<string, string>> {
-  if (cachedReleaseAssets) return cachedReleaseAssets;
-  const map = new Map<string, string>();
-  try {
-    const res = await fetch(
-      "https://api.github.com/repos/Muunsz/Api-Open/releases/latest",
-    );
-    if (res.ok) {
-      const data = (await res.json()) as {
-        assets?: Array<{ name: string; browser_download_url: string }>;
-      };
-      for (const a of data.assets ?? []) {
-        map.set(a.name, a.browser_download_url);
-      }
-      cachedReleaseAssets = map;
-    }
-  } catch {
-    // fallback to script launcher
-  }
-  return map;
-}
+const RELEASE_DOWNLOAD_BASE =
+  "https://github.com/Muunsz/Api-Open/releases/latest/download";
 
 const osMeta = computed(() => {
   if (activeOs.value === "win") {
@@ -153,38 +131,35 @@ const osMeta = computed(() => {
   }
   return {
     title: "Linux",
-    badge: ".AppImage",
-    releaseAsset: "Api-Open-Electron-Linux.AppImage",
-    rustBadge: "Tauri v2 · .AppImage",
-    rustAsset: "Api-Open-Rust-Linux.AppImage",
+    badge: ".deb (1-Click Install)",
+    releaseAsset: "Api-Open-Electron-Linux.deb",
+    rustBadge: "Tauri v2 · .deb",
+    rustAsset: "Api-Open-Rust-Linux.deb",
     desktopDesc:
-      "Standalone Electron desktop application for Linux with built-in CORS-free Local Agent and offline bundled UI.",
+      "Installer .deb untuk Linux (Ubuntu/Debian/Mint): klik 2x langsung terpasang ke menu aplikasi beserta ikon tanpa perlu terminal.",
     rustDesc:
-      "Ultra-lightweight Rust + Tauri v2 desktop app for Linux with native HTTP engine, terminal, Git sync, local DB client, and offline mock server.",
+      "Aplikasi Rust + Tauri v2 (.deb) super ringan untuk Linux: langsung instal & muncul di menu aplikasi tanpa perlu chmod +x di terminal.",
     launcherLabel: "Download Launcher (.sh)",
     launcherHint: "Run chmod +x Api-Open-Linux.sh before launching.",
   };
 });
 
+function triggerDirectReleaseDownload(assetName: string) {
+  const url = `${RELEASE_DOWNLOAD_BASE}/${assetName}`;
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = assetName;
+  a.rel = "noopener noreferrer";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
 async function downloadRustApp() {
   downloadingTarget.value = "rust";
   try {
-    const assets = await getReleaseAssetsMap();
-    const binaryUrl = assets.get(osMeta.value.rustAsset);
-    if (binaryUrl) {
-      const a = document.createElement("a");
-      a.href = binaryUrl;
-      a.download = osMeta.value.rustAsset;
-      a.rel = "noopener noreferrer";
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      ElMessage.success(`Downloading ${osMeta.value.rustAsset}`);
-      return;
-    }
-
-    const fileName = downloadDesktopEditionScript("tauri", activeOs.value);
-    ElMessage.success(`Downloaded ${fileName} (Rust + Tauri v2)`);
+    triggerDirectReleaseDownload(osMeta.value.rustAsset);
+    ElMessage.success(`Downloading ${osMeta.value.rustAsset}`);
   } finally {
     downloadingTarget.value = null;
   }
@@ -193,22 +168,8 @@ async function downloadRustApp() {
 async function downloadElectronApp() {
   downloadingTarget.value = "desktop";
   try {
-    const assets = await getReleaseAssetsMap();
-    const binaryUrl = assets.get(osMeta.value.releaseAsset);
-    if (binaryUrl) {
-      const a = document.createElement("a");
-      a.href = binaryUrl;
-      a.download = osMeta.value.releaseAsset;
-      a.rel = "noopener noreferrer";
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      ElMessage.success(`Downloading ${osMeta.value.releaseAsset}`);
-      return;
-    }
-
-    const fileName = downloadDesktopEditionScript("electron", activeOs.value);
-    ElMessage.success(`Downloaded ${fileName}`);
+    triggerDirectReleaseDownload(osMeta.value.releaseAsset);
+    ElMessage.success(`Downloading ${osMeta.value.releaseAsset}`);
   } finally {
     downloadingTarget.value = null;
   }

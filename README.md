@@ -107,7 +107,7 @@ Unduh installer desktop terbaru langsung dari [GitHub Releases](https://github.c
 | :--- | :--- | :--- |
 | **Windows** (`.exe`) | [Api-Open-Rust-Windows.exe](https://github.com/Muunsz/Api-Open/releases/latest/download/Api-Open-Rust-Windows.exe) | [Api-Open-Electron-Windows.exe](https://github.com/Muunsz/Api-Open/releases/latest/download/Api-Open-Electron-Windows.exe) |
 | **macOS** (`.dmg`) | [Api-Open-Rust-macOS.dmg](https://github.com/Muunsz/Api-Open/releases/latest/download/Api-Open-Rust-macOS.dmg) | [Api-Open-Electron-macOS.dmg](https://github.com/Muunsz/Api-Open/releases/latest/download/Api-Open-Electron-macOS.dmg) |
-| **Linux** (`.AppImage`) | [Api-Open-Rust-Linux.AppImage](https://github.com/Muunsz/Api-Open/releases/latest/download/Api-Open-Rust-Linux.AppImage) | [Api-Open-Electron-Linux.AppImage](https://github.com/Muunsz/Api-Open/releases/latest/download/Api-Open-Electron-Linux.AppImage) |
+| **Linux** (`.deb`) | [Api-Open-Rust-Linux.deb](https://github.com/Muunsz/Api-Open/releases/latest/download/Api-Open-Rust-Linux.deb) | [Api-Open-Electron-Linux.deb](https://github.com/Muunsz/Api-Open/releases/latest/download/Api-Open-Electron-Linux.deb) |
 ```
 
 ---
