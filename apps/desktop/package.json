@@ -52,7 +52,7 @@
     },
     "linux": {
       "target": "deb",
-      "packageName": "api-open",
+      "executableName": "api-open",
       "artifactName": "api-open-${version}-${arch}.${ext}",
       "category": "Development",
       "maintainer": "Api-Open <support@api-open.dev>",
