@@ -134,7 +134,33 @@ const sql = ref('SELECT now() AS current_time;');
 const running = ref(false);
 const testingConn = ref(false);
 const loadingTables = ref(false);
+const showConnFields = ref(true);
+const editorHeight = ref(150);
+const isResizingEditor = ref(false);
 const tableNames = ref<string[]>([]);
+
+function startEditorResize(e: MouseEvent) {
+  e.preventDefault();
+  const startY = e.clientY;
+  const startH = editorHeight.value;
+  isResizingEditor.value = true;
+  document.body.style.userSelect = 'none';
+  document.body.style.cursor = 'ns-resize';
+
+  const onMove = (ev: MouseEvent) => {
+    const next = startH + (ev.clientY - startY);
+    editorHeight.value = Math.round(Math.min(440, Math.max(84, next)));
+  };
+  const onUp = () => {
+    isResizingEditor.value = false;
+    document.body.style.userSelect = '';
+    document.body.style.cursor = '';
+    window.removeEventListener('mousemove', onMove);
+    window.removeEventListener('mouseup', onUp);
+  };
+  window.addEventListener('mousemove', onMove);
+  window.addEventListener('mouseup', onUp);
+}
 const rows = ref<Array<Record<string, unknown>>>([]);
 const durationMs = ref<number | null>(null);
 const resultSearch = ref('');
@@ -372,7 +398,10 @@ function exportResultsCsv() {
           </div>
 
           <div class="db-snippet-group">
-            <el-button size="small" plain @click="toggleConnMode">
+            <el-button size="small" plain @click="showConnFields = !showConnFields">
+              {{ showConnFields ? 'Ringkas' : 'Atur Koneksi' }}
+            </el-button>
+            <el-button v-if="showConnFields" size="small" plain @click="toggleConnMode">
               {{ connMode === 'form' ? 'Paste URL Manual' : 'Mode Form Mudah' }}
             </el-button>
             <el-button
@@ -414,7 +443,7 @@ function exportResultsCsv() {
         </div>
 
         <!-- Guided Form Mode -->
-        <div v-if="connMode === 'form'">
+        <div v-if="showConnFields && connMode === 'form'">
           <div v-if="dbType === 'sqlite'" class="db-form-sqlite">
             <el-input
               v-model="sqlitePath"
@@ -445,7 +474,7 @@ function exportResultsCsv() {
         </div>
 
         <!-- Raw URI Mode -->
-        <div v-else class="db-conn-row">
+        <div v-else-if="showConnFields" class="db-conn-row">
           <el-input
             v-model="connectionUrl"
             size="default"
@@ -525,7 +554,7 @@ function exportResultsCsv() {
           </div>
         </div>
 
-        <div class="db-editor-box">
+        <div class="db-editor-box" :style="{ height: `${editorHeight}px` }">
           <CodeEditor
             v-model="sql"
             language="text"
@@ -534,6 +563,14 @@ function exportResultsCsv() {
           />
         </div>
       </div>
+
+      <div
+        class="db-split-resizer"
+        :class="{ active: isResizingEditor }"
+        title="Seret atas/bawah untuk atur ukuran editor & hasil"
+        @mousedown="startEditorResize"
+        @dblclick="editorHeight = editorHeight > 180 ? 136 : 260"
+      />
 
       <!-- Error Banner -->
       <el-alert
@@ -727,12 +764,32 @@ function exportResultsCsv() {
   margin-left: 0;
 }
 .db-editor-box {
-  height: 136px;
-  min-height: 100px;
-  max-height: 190px;
+  min-height: 84px;
+  max-height: 440px;
   border: 1px solid var(--ao-border);
   border-radius: 8px;
   overflow: hidden;
+}
+.db-split-resizer {
+  height: 8px;
+  margin: -6px 0;
+  cursor: ns-resize;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.db-split-resizer::after {
+  content: '';
+  width: 48px;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--ao-border);
+  transition: background-color 0.15s ease;
+}
+.db-split-resizer:hover::after,
+.db-split-resizer.active::after {
+  background: var(--el-color-primary);
 }
 .db-results-card {
   flex: 1;

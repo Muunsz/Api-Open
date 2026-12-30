@@ -182,6 +182,7 @@ jobs:
           VERSION="${RELEASE_TAG#v}"
           if echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+'; then
             node -e "const fs=require('fs');const p='tauri.conf.json';const j=JSON.parse(fs.readFileSync(p,'utf8'));j.version='$VERSION';fs.writeFileSync(p,JSON.stringify(j,null,2)+'\n');"
+            node -e "const fs=require('fs');const p='Cargo.toml';let c=fs.readFileSync(p,'utf8');c=c.replace(/^version\s*=\s*\"[^\"]+\"/m,'version = \"$VERSION\"');fs.writeFileSync(p,c);"
           fi
           if [ "${{ matrix.platform }}" = "win" ]; then
             npx --yes @tauri-apps/cli@^2 build --bundles nsis

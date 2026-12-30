@@ -45,8 +45,8 @@ struct ShellResult {
 }
 
 #[tauri::command]
-fn get_app_version() -> String {
-    env!("CARGO_PKG_VERSION").to_string()
+fn get_app_version(app: tauri::AppHandle) -> String {
+    app.package_info().version.to_string()
 }
 
 fn parse_semver_tuple(v: &str) -> (u64, u64, u64) {
@@ -66,8 +66,8 @@ fn parse_semver_tuple(v: &str) -> (u64, u64, u64) {
 }
 
 #[tauri::command]
-async fn check_for_updates() -> Result<serde_json::Value, String> {
-    let current_version = env!("CARGO_PKG_VERSION").to_string();
+async fn check_for_updates(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
+    let current_version = app.package_info().version.to_string();
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(12))
         .build()
@@ -214,9 +214,59 @@ async fn download_and_install_update(
 
     #[cfg(target_os = "windows")]
     {
-        Command::new(&dest_path)
+        let exe_path = std::env::current_exe()
+            .map_err(|e| format!("Failed to locate current executable: {e}"))?;
+        let exe_name = exe_path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("Api-Open V2.exe");
+        let stamp = Instant::now().elapsed().as_nanos();
+        let temp_dir = std::env::temp_dir();
+        let batch_path = temp_dir.join(format!("api-open-rust-updater-{}.cmd", stamp));
+        let vbs_path = temp_dir.join(format!("api-open-rust-updater-{}.vbs", stamp));
+
+        let dest_str = dest_path.to_string_lossy();
+        let exe_str = exe_path.to_string_lossy();
+        let vbs_str = vbs_path.to_string_lossy();
+        let batch_str = batch_path.to_string_lossy();
+
+        let batch_content = format!(
+            "@echo off\r\n\
+timeout /t 2 /nobreak >nul\r\n\
+taskkill /F /IM \"{exe_name}\" >nul 2>&1\r\n\
+timeout /t 1 /nobreak >nul\r\n\
+\"{dest_str}\" /S\r\n\
+timeout /t 1 /nobreak >nul\r\n\
+if exist \"{exe_str}\" start \"\" \"{exe_str}\"\r\n\
+del \"{vbs_str}\" >nul 2>&1\r\n\
+del \"%~f0\" >nul 2>&1\r\n"
+        );
+        fs::write(&batch_path, batch_content)
+            .map_err(|e| format!("Failed to write updater script: {e}"))?;
+
+        let vbs_content = format!(
+            "CreateObject(\"WScript.Shell\").Run \"\"\"{}\"\"\", 0, False\r\n",
+            batch_str.replace('"', "\"\"")
+        );
+        fs::write(&vbs_path, vbs_content)
+            .map_err(|e| format!("Failed to write updater launcher: {e}"))?;
+
+        Command::new("wscript.exe")
+            .arg(&vbs_path)
             .spawn()
-            .map_err(|e| format!("Failed to launch installer: {e}"))?;
+            .map_err(|e| format!("Failed to start background updater: {e}"))?;
+
+        let app_handle = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(250));
+            app_handle.exit(0);
+        });
+
+        return Ok(serde_json::json!({
+            "ok": true,
+            "installing": true,
+            "filePath": dest_path.to_string_lossy()
+        }));
     }
     #[cfg(target_os = "macos")]
     {
@@ -224,6 +274,11 @@ async fn download_and_install_update(
             .arg(&dest_path)
             .spawn()
             .map_err(|e| format!("Failed to open installer: {e}"))?;
+        return Ok(serde_json::json!({
+            "ok": true,
+            "installing": false,
+            "filePath": dest_path.to_string_lossy()
+        }));
     }
     #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
     {
@@ -231,13 +286,12 @@ async fn download_and_install_update(
             .arg(&dest_path)
             .spawn()
             .map_err(|e| format!("Failed to open installer: {e}"))?;
+        return Ok(serde_json::json!({
+            "ok": true,
+            "installing": false,
+            "filePath": dest_path.to_string_lossy()
+        }));
     }
-
-    Ok(serde_json::json!({
-        "ok": true,
-        "installing": false,
-        "filePath": dest_path.to_string_lossy()
-    }))
 }
 
 #[tauri::command]
