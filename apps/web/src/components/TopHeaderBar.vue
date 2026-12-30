@@ -764,7 +764,8 @@ async function handleDeleteWorkspaceOption(id: string, name: string) {
 .top-actions {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
   gap: 8px;
 }
 .top-actions :deep(.el-button.is-circle) {
@@ -983,9 +984,10 @@ async function handleDeleteWorkspaceOption(id: string, name: string) {
   flex-wrap: nowrap;
   align-items: center;
   gap: 8px;
-  flex: 1;
+  flex: 1 1 160px;
   min-width: 0;
   max-width: 400px;
+  overflow: hidden;
 }
 .desktop-version-dot {
   flex-shrink: 0;
@@ -1014,7 +1016,8 @@ async function handleDeleteWorkspaceOption(id: string, name: string) {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-width: 120px;
+  min-width: 0;
+  width: 100%;
   flex: 1;
   height: 30px;
   padding: 0 12px;
@@ -1024,6 +1027,7 @@ async function handleDeleteWorkspaceOption(id: string, name: string) {
   color: var(--ao-text-muted);
   cursor: pointer;
   font-size: 12.5px;
+  overflow: hidden;
   transition:
     border-color 0.15s,
     background 0.15s;
@@ -1112,6 +1116,25 @@ async function handleDeleteWorkspaceOption(id: string, name: string) {
   margin-top: 4px;
   word-break: break-word;
 }
+@media (max-width: 1120px) {
+  .user-name-text,
+  .user-caret {
+    display: none;
+  }
+  .user-btn {
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    gap: 0;
+    justify-content: center;
+  }
+  .top-pill-text {
+    max-width: 120px;
+  }
+  .kbd-key {
+    display: none;
+  }
+}
 @media (max-width: 900px) {
   .mobile-menu-btn {
     display: inline-flex;
@@ -1119,19 +1142,43 @@ async function handleDeleteWorkspaceOption(id: string, name: string) {
   .top-select {
     width: 110px;
   }
+  .top-search-group {
+    flex: 0 0 auto;
+  }
   .top-search-bar {
-    min-width: 150px;
+    width: 30px;
+    flex: 0 0 30px;
+    padding: 0;
+    justify-content: center;
+  }
+  .top-search-placeholder {
+    display: none;
+  }
+  .top-pill-text {
+    max-width: 95px;
   }
 }
 @media (max-width: 640px) {
   .top-bar {
     padding: 8px 12px;
   }
+  .top-actions {
+    flex-wrap: wrap;
+  }
   .top-search-group {
     order: 3;
     max-width: 100%;
     width: 100%;
-    flex-basis: 100%;
+    flex: 1 1 100%;
+  }
+  .top-search-bar {
+    width: 100%;
+    flex: 1;
+    padding: 0 12px;
+    justify-content: flex-start;
+  }
+  .top-search-placeholder {
+    display: block;
   }
 }
 .protocol-segmented {
