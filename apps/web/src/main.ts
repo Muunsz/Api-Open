@@ -1,8 +1,9 @@
 import { createApp } from 'vue';
 import { createPinia } from 'pinia';
-import ElementPlus from 'element-plus';
-import 'element-plus/dist/index.css';
 import 'element-plus/theme-chalk/dark/css-vars.css';
+import 'element-plus/es/components/message/style/css';
+import 'element-plus/es/components/message-box/style/css';
+import 'element-plus/es/components/notification/style/css';
 import * as ElementPlusIconsVue from '@element-plus/icons-vue';
 import '@keenthemes/ktui';
 import '@keenthemes/ktui/dist/styles.css';
@@ -23,7 +24,6 @@ for (const [key, component] of Object.entries(ElementPlusIconsVue)) {
 
 const pinia = createPinia();
 app.use(pinia);
-app.use(ElementPlus);
 
 app.config.errorHandler = (err, _instance, info) => {
   const msg = err instanceof Error ? err.message : String(err);

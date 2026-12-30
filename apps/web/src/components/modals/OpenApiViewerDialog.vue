@@ -128,26 +128,25 @@ async function syncSpecToCollection() {
     };
     collectKeys(node);
 
-    let created = 0;
-    for (const ep of endpoints.value) {
-      const key = `${ep.method.toUpperCase()} ${ep.path}`;
-      if (existingKeys.has(key)) continue;
-      const fullUrl = `${ep.serverUrl.replace(/\/$/, '')}${ep.path}`;
-      await workspaceApi.createRequest(ws.accessToken ?? '', node.collection.id, {
+    const toCreate = endpoints.value
+      .filter((ep) => !existingKeys.has(`${ep.method.toUpperCase()} ${ep.path}`))
+      .map((ep) => ({
         name: ep.summary || `${ep.method} ${ep.path}`,
         method: ep.method,
-        url: fullUrl,
+        url: `${ep.serverUrl.replace(/\/$/, '')}${ep.path}`,
         body: ep.requestBodyExample
-          ? { mode: 'raw', raw: ep.requestBodyExample, rawType: 'json' }
-          : { mode: 'none' },
-      });
-      created++;
-    }
-    if (created > 0) {
-      if (ws.activeWorkspaceId) {
-        await ws.loadWorkspaceData(ws.activeWorkspaceId);
-      }
-      ElMessage.success(`Synced ${created} new endpoint(s) into "${node.label}"`);
+          ? ({ mode: 'raw', raw: ep.requestBodyExample, rawType: 'json' } as const)
+          : ({ mode: 'none' } as const),
+      }));
+
+    if (toCreate.length > 0) {
+      const createdReqs = await workspaceApi.createRequestsBulk(
+        ws.accessToken ?? '',
+        node.collection.id,
+        toCreate,
+      );
+      createdReqs.forEach((r) => ws.upsertLocalRequest(r));
+      ElMessage.success(`Synced ${createdReqs.length} new endpoint(s) into "${node.label}"`);
     } else {
       ElMessage.info(`All ${endpoints.value.length} spec endpoints are already in "${node.label}"`);
     }

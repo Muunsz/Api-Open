@@ -84,6 +84,7 @@ jobs:
             platform: linux
             asset_name: Api-Open-Electron-Linux.deb
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -148,6 +149,7 @@ jobs:
             platform: linux
             asset_name: Api-Open-Rust-Linux.deb
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

@@ -1,11 +1,17 @@
 package handlers
 
 import (
+	"encoding/json"
 	"net/http"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/muunsz/api-open/api-go/internal/models"
+	"gorm.io/datatypes"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type GrpcMockRule struct {
@@ -17,24 +23,48 @@ type GrpcMockRule struct {
 }
 
 var (
-	grpcMockMu    sync.RWMutex
-	grpcMockStore = map[string][]GrpcMockRule{}
+	grpcMockMu          sync.RWMutex
+	grpcMockStore       = map[string][]GrpcMockRule{}
+	grpcMockMigrateOnce sync.Once
 )
 
-func GrpcMockList() gin.HandlerFunc {
+func ensureGrpcMockTable(gdb *gorm.DB) {
+	if gdb == nil {
+		return
+	}
+	grpcMockMigrateOnce.Do(func() {
+		_ = gdb.AutoMigrate(&models.WorkspaceGrpcMock{})
+	})
+}
+
+func loadGrpcMockRules(gdb *gorm.DB, wsID string) []GrpcMockRule {
+	if gdb != nil {
+		ensureGrpcMockTable(gdb)
+		var rec models.WorkspaceGrpcMock
+		if err := gdb.Where(`"workspaceId" = ?`, wsID).First(&rec).Error; err == nil && len(rec.Rules) > 0 {
+			var rules []GrpcMockRule
+			if json.Unmarshal(rec.Rules, &rules) == nil {
+				return rules
+			}
+		}
+	}
+	grpcMockMu.RLock()
+	list := grpcMockStore[wsID]
+	grpcMockMu.RUnlock()
+	if list == nil {
+		return []GrpcMockRule{}
+	}
+	return list
+}
+
+func GrpcMockList(gdb *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		wsID := c.Param("workspaceId")
-		grpcMockMu.RLock()
-		list := grpcMockStore[wsID]
-		grpcMockMu.RUnlock()
-		if list == nil {
-			list = []GrpcMockRule{}
-		}
-		c.JSON(http.StatusOK, list)
+		c.JSON(http.StatusOK, loadGrpcMockRules(gdb, wsID))
 	}
 }
 
-func GrpcMockSave() gin.HandlerFunc {
+func GrpcMockSave(gdb *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		wsID := c.Param("workspaceId")
 		var body struct {
@@ -47,11 +77,28 @@ func GrpcMockSave() gin.HandlerFunc {
 		grpcMockMu.Lock()
 		grpcMockStore[wsID] = body.Rules
 		grpcMockMu.Unlock()
+
+		if gdb != nil {
+			ensureGrpcMockTable(gdb)
+			raw, _ := json.Marshal(body.Rules)
+			rec := models.WorkspaceGrpcMock{
+				WorkspaceID: wsID,
+				Rules:       datatypes.JSON(raw),
+				UpdatedAt:   time.Now(),
+			}
+			if err := gdb.Clauses(clause.OnConflict{
+				Columns:   []clause.Column{{Name: "workspaceId"}},
+				DoUpdates: clause.AssignmentColumns([]string{"rules", "updatedAt"}),
+			}).Create(&rec).Error; err != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"message": err.Error()})
+				return
+			}
+		}
 		c.JSON(http.StatusOK, gin.H{"ok": true, "count": len(body.Rules)})
 	}
 }
 
-func GrpcMockInvoke() gin.HandlerFunc {
+func GrpcMockInvoke(gdb *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		wsID := c.Param("workspaceId")
 		var body struct {
@@ -62,9 +109,7 @@ func GrpcMockInvoke() gin.HandlerFunc {
 			c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
 			return
 		}
-		grpcMockMu.RLock()
-		rules := grpcMockStore[wsID]
-		grpcMockMu.RUnlock()
+		rules := loadGrpcMockRules(gdb, wsID)
 
 		for _, r := range rules {
 			if strings.EqualFold(r.Service, body.Service) && strings.EqualFold(r.Method, body.Method) {

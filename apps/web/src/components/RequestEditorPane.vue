@@ -967,56 +967,79 @@ async function handleAiGenerateTests() {
       </el-tab-pane>
 
       <el-tab-pane label="Settings" name="settings">
-        <div class="req-settings-grid">
-          <div class="req-setting-item">
-            <div class="req-setting-info">
-              <span class="req-setting-label">Follow Redirects</span>
-              <span class="req-setting-desc">Automatically follow HTTP 3xx responses</span>
+        <div class="req-settings-wrap">
+          <div class="req-settings-grid">
+            <div class="req-setting-item">
+              <div class="req-setting-info">
+                <span class="req-setting-label">Follow Redirects</span>
+                <span class="req-setting-desc">Automatically follow HTTP 3xx responses</span>
+              </div>
+              <el-switch v-model="tab.settings.followRedirects" />
             </div>
-            <el-switch v-model="tab.settings.followRedirects" size="small" />
+
+            <div class="req-setting-item">
+              <div class="req-setting-info">
+                <span class="req-setting-label">Max Redirects</span>
+                <span class="req-setting-desc">Maximum redirect hops per request</span>
+              </div>
+              <el-input-number
+                v-model="tab.settings.maxRedirects"
+                :min="0"
+                :max="20"
+                style="width: 124px; flex-shrink: 0"
+              />
+            </div>
+
+            <div class="req-setting-item">
+              <div class="req-setting-info">
+                <span class="req-setting-label">Verify SSL Certificate</span>
+                <span class="req-setting-desc">Validate TLS/SSL certificates on HTTPS</span>
+              </div>
+              <el-switch v-model="tab.settings.verifySsl" />
+            </div>
+
+            <div class="req-setting-item">
+              <div class="req-setting-info">
+                <span class="req-setting-label">Request Timeout (ms)</span>
+                <span class="req-setting-desc">Abort request if no response within limit</span>
+              </div>
+              <el-input-number
+                v-model="tab.settings.timeoutMs"
+                :min="500"
+                :max="60000"
+                :step="500"
+                style="width: 142px; flex-shrink: 0"
+              />
+            </div>
+
+            <div class="req-setting-item">
+              <div class="req-setting-info">
+                <span class="req-setting-label">Auto-encode URL</span>
+                <span class="req-setting-desc">Encode special characters in URL &amp; query</span>
+              </div>
+              <el-switch v-model="tab.settings.encodeUrl" />
+            </div>
           </div>
 
-          <div class="req-setting-item">
-            <div class="req-setting-info">
-              <span class="req-setting-label">Max Redirects</span>
-              <span class="req-setting-desc">Maximum redirect hops per request</span>
-            </div>
-            <el-input-number
-              v-model="tab.settings.maxRedirects"
+          <div class="req-settings-footer">
+            <span class="req-setting-desc">
+              Pengaturan ini berlaku khusus untuk tab request yang sedang aktif.
+            </span>
+            <el-button
               size="small"
-              :min="0"
-              :max="20"
-            />
-          </div>
-
-          <div class="req-setting-item">
-            <div class="req-setting-info">
-              <span class="req-setting-label">Verify SSL Certificate</span>
-              <span class="req-setting-desc">Validate TLS/SSL certificates on HTTPS</span>
-            </div>
-            <el-switch v-model="tab.settings.verifySsl" size="small" />
-          </div>
-
-          <div class="req-setting-item">
-            <div class="req-setting-info">
-              <span class="req-setting-label">Request Timeout (ms)</span>
-              <span class="req-setting-desc">Abort request if no response within limit</span>
-            </div>
-            <el-input-number
-              v-model="tab.settings.timeoutMs"
-              size="small"
-              :min="500"
-              :max="30000"
-              :step="500"
-            />
-          </div>
-
-          <div class="req-setting-item">
-            <div class="req-setting-info">
-              <span class="req-setting-label">Auto-encode URL</span>
-              <span class="req-setting-desc">Encode special characters in URL &amp; query</span>
-            </div>
-            <el-switch v-model="tab.settings.encodeUrl" size="small" />
+              plain
+              @click="
+                tab.settings = {
+                  followRedirects: true,
+                  maxRedirects: 10,
+                  verifySsl: true,
+                  timeoutMs: 15000,
+                  encodeUrl: true,
+                }
+              "
+            >
+              Reset Defaults
+            </el-button>
           </div>
         </div>
       </el-tab-pane>
@@ -1207,36 +1230,57 @@ async function handleAiGenerateTests() {
 .req-card-form :deep(.el-form-item:last-child) {
   margin-bottom: 0;
 }
+.req-settings-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+}
 .req-settings-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  gap: 12px;
   width: 100%;
 }
 .req-setting-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 12px 14px;
-  border-radius: 8px;
+  gap: 16px;
+  padding: 16px 18px;
+  border-radius: 10px;
   border: 1px solid var(--ao-border);
   background: var(--ao-surface-2);
+  transition: border-color 0.15s ease;
+}
+.req-setting-item:hover {
+  border-color: color-mix(in srgb, var(--el-color-primary) 45%, var(--ao-border));
 }
 .req-setting-info {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   min-width: 0;
 }
 .req-setting-label {
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--ao-text);
 }
 .req-setting-desc {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--ao-text-muted);
+}
+.req-settings-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px dashed var(--ao-border);
+  background: color-mix(in srgb, var(--ao-surface-2) 60%, transparent);
 }
 .body-controls {
   display: flex;

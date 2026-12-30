@@ -34,6 +34,9 @@ const ws = useWorkspaceStore();
 
 const tab = computed(() => store.activeTab);
 const activeResponseTab = ref("body");
+const showFullLargeResponse = ref(false);
+const MAX_PREVIEW_CHARS = 300_000;
+const MAX_PREVIEW_LINES = 5_000;
 const responseViewMode = ref<ResponseViewMode>("pretty");
 const jsonFilter = ref("");
 const wordWrap = ref(true);
@@ -108,6 +111,10 @@ const filteredVisualizerRows = computed(() => {
     JSON.stringify(row).toLowerCase().includes(q),
   );
 });
+
+const displayedVisualizerRows = computed(() =>
+  filteredVisualizerRows.value.slice(0, 500),
+);
 
 const numericVisualizerKeys = computed(() =>
   visualizerColumns.value.filter((col) =>
@@ -356,6 +363,9 @@ const formattedBody = computed(() => {
   if (res.isBase64) return `[Binary payload: ${res.sizeBytes} bytes]`;
   if (responseViewMode.value === "raw") return res.body;
   const q = jsonFilter.value.trim();
+  if (res.body.length > 5_000_000 && !q && !showFullLargeResponse.value) {
+    return res.body;
+  }
   try {
     const parsed = JSON.parse(res.body) as unknown;
     if (q.startsWith("$")) {
@@ -382,6 +392,35 @@ const formattedBody = computed(() => {
       .join("\n");
   }
 });
+
+const isLargeBodyTruncated = computed(() => {
+  if (showFullLargeResponse.value || jsonFilter.value.trim()) return false;
+  const raw = formattedBody.value;
+  if (raw.length > MAX_PREVIEW_CHARS) return true;
+  let lines = 1;
+  for (let i = 0; i < raw.length; i++) {
+    if (raw.charCodeAt(i) === 10) {
+      lines++;
+      if (lines > MAX_PREVIEW_LINES) return true;
+    }
+  }
+  return false;
+});
+
+const renderedBodyText = computed(() => {
+  const raw = formattedBody.value;
+  if (!isLargeBodyTruncated.value) return raw;
+  const sliced = raw.slice(0, MAX_PREVIEW_CHARS);
+  const lines = sliced.split("\n");
+  return lines.slice(0, MAX_PREVIEW_LINES).join("\n");
+});
+
+watch(
+  () => [tab.value?.id, tab.value?.response?.body],
+  () => {
+    showFullLargeResponse.value = false;
+  },
+);
 
 async function handleSaveExample() {
   if (!tab.value?.response) return;
@@ -504,12 +543,12 @@ function handleReadonlyCaretKeydown(e: KeyboardEvent) {
 }
 
 const responseLines = computed(() => {
-  const text = formattedBody.value || "";
+  const text = renderedBodyText.value || "";
   return text.split("\n");
 });
 
 const highlightedResponseHtml = computed(() => {
-  const text = formattedBody.value || "";
+  const text = renderedBodyText.value || "";
   if (!text) return "";
   const escaped = escapeHtml(text);
   if (
@@ -662,6 +701,14 @@ function selectResponseTab(name: string) {
             @click="selectResponseTab('body')"
           >
             Body
+          </button>
+          <button
+            type="button"
+            class="resp-tab-btn"
+            :class="{ active: activeResponseTab === 'visualizer' }"
+            @click="selectResponseTab('visualizer')"
+          >
+            Visualizer
           </button>
           <button
             type="button"
@@ -873,9 +920,28 @@ function selectResponseTab(name: string) {
           </div>
           <div
             v-else
-            class="response-code-shell"
-            :class="{ 'no-wrap': !wordWrap }"
+            class="response-code-wrap"
           >
+            <div
+              v-if="isLargeBodyTruncated"
+              style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;margin-bottom:6px;border-radius:6px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.3);font-size:12px;"
+            >
+              <span>
+                Large response ({{ formatBytes(tab.response.sizeBytes) }}) truncated to 300 KB / 5,000 lines for smooth UI.
+              </span>
+              <el-button
+                size="small"
+                type="warning"
+                plain
+                @click="showFullLargeResponse = true"
+              >
+                Render Full Payload
+              </el-button>
+            </div>
+            <div
+              class="response-code-shell"
+              :class="{ 'no-wrap': !wordWrap }"
+            >
             <div class="response-gutter" aria-hidden="true">
               <div
                 v-for="n in responseLines.length"
@@ -898,6 +964,7 @@ function selectResponseTab(name: string) {
               @keydown="handleReadonlyCaretKeydown"
               v-html="highlightedResponseHtml"
             />
+            </div>
           </div>
         </template>
         <el-empty
@@ -913,6 +980,113 @@ function selectResponseTab(name: string) {
             />
           </template>
         </el-empty>
+      </el-tab-pane>
+
+      <el-tab-pane label="Visualizer" name="visualizer">
+        <div class="body-controls" style="justify-content: space-between">
+          <el-radio-group v-model="visualizerMode" size="small">
+            <el-radio-button value="table">Table</el-radio-button>
+            <el-radio-button value="chart">Bar Chart</el-radio-button>
+            <el-radio-button value="html">HTML Sandbox</el-radio-button>
+          </el-radio-group>
+
+          <el-input
+            v-if="visualizerMode === 'table'"
+            v-model="visualizerSearch"
+            size="small"
+            clearable
+            :prefix-icon="Search"
+            placeholder="Filter table rows..."
+            style="width: 220px"
+          />
+
+          <div v-else-if="visualizerMode === 'chart'" style="display: flex; gap: 6px; flex-wrap: wrap">
+            <el-select
+              v-model="visualizerChartLabelKey"
+              size="small"
+              placeholder="Label field"
+              style="width: 140px"
+            >
+              <el-option v-for="c in visualizerColumns" :key="c" :label="c" :value="c" />
+            </el-select>
+            <el-select
+              v-model="visualizerChartValueKey"
+              size="small"
+              placeholder="Numeric field"
+              style="width: 140px"
+            >
+              <el-option v-for="c in numericVisualizerKeys" :key="c" :label="c" :value="c" />
+            </el-select>
+          </div>
+        </div>
+
+        <template v-if="visualizerMode === 'table'">
+          <el-empty
+            v-if="!filteredVisualizerRows.length"
+            description="Send a JSON object or array response to visualize as a table"
+            :image-size="48"
+          />
+          <template v-else>
+            <div
+              v-if="filteredVisualizerRows.length > 500"
+              style="font-size:11px;color:var(--ao-text-muted);margin-bottom:6px;"
+            >
+              Showing first 500 of {{ filteredVisualizerRows.length }} rows (use filter to narrow results).
+            </div>
+            <el-table
+              :data="displayedVisualizerRows"
+              size="small"
+              border
+              max-height="360"
+              style="width: 100%"
+            >
+              <el-table-column
+                v-for="col in visualizerColumns"
+                :key="col"
+                :prop="col"
+                :label="col"
+                sortable
+                min-width="120"
+              >
+                <template #default="{ row }">
+                  <span>{{ typeof row[col] === 'object' ? JSON.stringify(row[col]) : row[col] }}</span>
+                </template>
+              </el-table-column>
+            </el-table>
+          </template>
+        </template>
+
+        <template v-else-if="visualizerMode === 'chart'">
+          <el-empty
+            v-if="!chartBars.length"
+            description="No numeric fields found in response to chart"
+            :image-size="48"
+          />
+          <div v-else class="vis-chart-wrap">
+            <div v-for="(bar, idx) in chartBars" :key="idx" class="vis-bar-row">
+              <span class="vis-bar-label" :title="bar.label">{{ bar.label }}</span>
+              <div class="vis-bar-track">
+                <div class="vis-bar-fill" :style="{ width: `${bar.pct}%` }" />
+              </div>
+              <span class="vis-bar-val">{{ bar.value }}</span>
+            </div>
+          </div>
+        </template>
+
+        <div v-else class="vis-html-wrap">
+          <el-input
+            v-model="visualizerHtmlTemplate"
+            type="textarea"
+            :rows="3"
+            class="code-area"
+            placeholder="Custom HTML template using {{json}}"
+          />
+          <iframe
+            class="vis-iframe"
+            sandbox="allow-scripts"
+            :srcdoc="visualizerSandboxedHtml"
+          />
+        </div>
       </el-tab-pane>
 
       <el-tab-pane
@@ -1262,106 +1436,6 @@ function selectResponseTab(name: string) {
             <code>{{ err.path }}</code
             >: {{ err.message }}
           </div>
-        </div>
-      </el-tab-pane>
-
-      <el-tab-pane label="Visualizer" name="visualizer">
-        <div class="body-controls" style="justify-content: space-between">
-          <el-radio-group v-model="visualizerMode" size="small">
-            <el-radio-button value="table">Table</el-radio-button>
-            <el-radio-button value="chart">Bar Chart</el-radio-button>
-            <el-radio-button value="html">HTML Sandbox</el-radio-button>
-          </el-radio-group>
-
-          <el-input
-            v-if="visualizerMode === 'table'"
-            v-model="visualizerSearch"
-            size="small"
-            clearable
-            :prefix-icon="Search"
-            placeholder="Filter table rows..."
-            style="width: 220px"
-          />
-
-          <div v-else-if="visualizerMode === 'chart'" style="display: flex; gap: 6px; flex-wrap: wrap">
-            <el-select
-              v-model="visualizerChartLabelKey"
-              size="small"
-              placeholder="Label field"
-              style="width: 140px"
-            >
-              <el-option v-for="c in visualizerColumns" :key="c" :label="c" :value="c" />
-            </el-select>
-            <el-select
-              v-model="visualizerChartValueKey"
-              size="small"
-              placeholder="Numeric field"
-              style="width: 140px"
-            >
-              <el-option v-for="c in numericVisualizerKeys" :key="c" :label="c" :value="c" />
-            </el-select>
-          </div>
-        </div>
-
-        <template v-if="visualizerMode === 'table'">
-          <el-empty
-            v-if="!filteredVisualizerRows.length"
-            description="Send a JSON object or array response to visualize as a table"
-            :image-size="48"
-          />
-          <el-table
-            v-else
-            :data="filteredVisualizerRows"
-            size="small"
-            border
-            max-height="360"
-            style="width: 100%"
-          >
-            <el-table-column
-              v-for="col in visualizerColumns"
-              :key="col"
-              :prop="col"
-              :label="col"
-              sortable
-              min-width="120"
-            >
-              <template #default="{ row }">
-                <span>{{ typeof row[col] === 'object' ? JSON.stringify(row[col]) : row[col] }}</span>
-              </template>
-            </el-table-column>
-          </el-table>
-        </template>
-
-        <template v-else-if="visualizerMode === 'chart'">
-          <el-empty
-            v-if="!chartBars.length"
-            description="No numeric fields found in response to chart"
-            :image-size="48"
-          />
-          <div v-else class="vis-chart-wrap">
-            <div v-for="(bar, idx) in chartBars" :key="idx" class="vis-bar-row">
-              <span class="vis-bar-label" :title="bar.label">{{ bar.label }}</span>
-              <div class="vis-bar-track">
-                <div class="vis-bar-fill" :style="{ width: `${bar.pct}%` }" />
-              </div>
-              <span class="vis-bar-val">{{ bar.value }}</span>
-            </div>
-          </div>
-        </template>
-
-        <div v-else class="vis-html-wrap">
-          <el-input
-            v-model="visualizerHtmlTemplate"
-            type="textarea"
-            :rows="3"
-            class="code-area"
-            placeholder="Custom HTML template using {{json}}"
-          />
-          <iframe
-            class="vis-iframe"
-            sandbox="allow-scripts"
-            :srcdoc="visualizerSandboxedHtml"
-          />
         </div>
       </el-tab-pane>
     </el-tabs>

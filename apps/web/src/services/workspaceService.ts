@@ -149,6 +149,16 @@ export const workspaceService = {
       body: JSON.stringify(payload),
     }),
 
+  createRequestsBulk: (
+    token: string,
+    collectionId: string,
+    requests: Partial<ApiRequestDto>[],
+  ) =>
+    apiFetch<ApiRequestDto[]>(`/collections/${collectionId}/requests/bulk`, token, {
+      method: 'POST',
+      body: JSON.stringify({ requests }),
+    }),
+
   updateRequest: (
     token: string,
     id: string,

@@ -1,13 +1,87 @@
 package router
 
 import (
+	"compress/gzip"
+	"io"
 	"net/http"
+	"strings"
+	"sync"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/muunsz/api-open/api-go/internal/handlers"
 	"github.com/muunsz/api-open/api-go/internal/middleware"
 	"gorm.io/gorm"
 )
+
+type proxyRateBucket struct {
+	count   int
+	resetAt time.Time
+}
+
+func proxyRateLimitMiddleware(maxPerMinute int) gin.HandlerFunc {
+	var mu sync.Mutex
+	buckets := map[string]proxyRateBucket{}
+	return func(c *gin.Context) {
+		path := c.Request.URL.Path
+		if !strings.HasPrefix(path, "/api/proxy/") || strings.HasPrefix(path, "/api/proxy/webhook/") {
+			c.Next()
+			return
+		}
+		ip := c.ClientIP()
+		now := time.Now()
+		mu.Lock()
+		b := buckets[ip]
+		if now.After(b.resetAt) {
+			b = proxyRateBucket{count: 0, resetAt: now.Add(time.Minute)}
+		}
+		b.count++
+		buckets[ip] = b
+		exceeded := b.count > maxPerMinute
+		mu.Unlock()
+		if exceeded {
+			c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{
+				"message": "Proxy rate limit exceeded. Please wait a minute and retry.",
+			})
+			return
+		}
+		c.Next()
+	}
+}
+
+type gzipResponseWriter struct {
+	gin.ResponseWriter
+	writer io.Writer
+}
+
+func (g *gzipResponseWriter) Write(data []byte) (int, error) {
+	return g.writer.Write(data)
+}
+
+func (g *gzipResponseWriter) WriteString(s string) (int, error) {
+	return g.writer.Write([]byte(s))
+}
+
+func gzipMiddleware() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if !strings.Contains(c.GetHeader("Accept-Encoding"), "gzip") ||
+			strings.Contains(strings.ToLower(c.GetHeader("Upgrade")), "websocket") ||
+			strings.HasPrefix(c.Request.URL.Path, "/api/proxy/") {
+			c.Next()
+			return
+		}
+		gz, err := gzip.NewWriterLevel(c.Writer, gzip.BestSpeed)
+		if err != nil {
+			c.Next()
+			return
+		}
+		defer gz.Close()
+		c.Header("Content-Encoding", "gzip")
+		c.Header("Vary", "Accept-Encoding")
+		c.Writer = &gzipResponseWriter{ResponseWriter: c.Writer, writer: gz}
+		c.Next()
+	}
+}
 
 func corsMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -31,7 +105,7 @@ func corsMiddleware() gin.HandlerFunc {
 // SetupRouter builds the Gin engine with all public, authenticated, and admin routes.
 func SetupRouter(gdb *gorm.DB) *gin.Engine {
 	r := gin.New()
-	r.Use(gin.Logger(), gin.Recovery(), corsMiddleware())
+	r.Use(gin.Logger(), gin.Recovery(), corsMiddleware(), gzipMiddleware(), proxyRateLimitMiddleware(120))
 
 	api := r.Group("/api")
 	{
@@ -47,9 +121,9 @@ func SetupRouter(gdb *gorm.DB) *gin.Engine {
 		api.POST("/proxy/grpc", handlers.ProxyGrpc())
 		api.POST("/proxy/grpc-reflect", handlers.ProxyGrpcReflect())
 		api.POST("/proxy/mcp", handlers.McpProxy())
-		api.GET("/proxy/grpc-mock/:workspaceId", handlers.GrpcMockList())
-		api.POST("/proxy/grpc-mock/:workspaceId", handlers.GrpcMockSave())
-		api.POST("/proxy/grpc-mock/:workspaceId/invoke", handlers.GrpcMockInvoke())
+		api.GET("/proxy/grpc-mock/:workspaceId", handlers.GrpcMockList(gdb))
+		api.POST("/proxy/grpc-mock/:workspaceId", handlers.GrpcMockSave(gdb))
+		api.POST("/proxy/grpc-mock/:workspaceId/invoke", handlers.GrpcMockInvoke(gdb))
 		api.POST("/proxy/db-query", handlers.ProxyDbQuery())
 		api.Any("/proxy/webhook/:binId", handlers.WebhookCapture())
 		api.GET("/proxy/webhook/:binId/events", handlers.WebhookListEvents())
@@ -129,6 +203,7 @@ func SetupRouter(gdb *gorm.DB) *gin.Engine {
 
 			// Requests & Comments
 			authed.POST("/collections/:id/requests", handlers.CreateRequest(gdb))
+			authed.POST("/collections/:id/requests/bulk", handlers.CreateRequestsBulk(gdb))
 			authed.PATCH("/requests/:id", handlers.UpdateRequest(gdb))
 			authed.DELETE("/requests/:id", handlers.DeleteRequest(gdb))
 			authed.GET("/requests/:id/comments", handlers.ListRequestComments(gdb))

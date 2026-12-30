@@ -14,6 +14,22 @@ use tauri::Manager;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct ClientCertPayload {
+    cert_pem: Option<String>,
+    key_pem: Option<String>,
+    ca_pem: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct TunnelProxyPayload {
+    url: String,
+    username: Option<String>,
+    password: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct HttpExecutePayload {
     method: String,
     url: String,
@@ -21,7 +37,10 @@ struct HttpExecutePayload {
     body: Option<serde_json::Value>,
     timeout_ms: Option<u64>,
     follow_redirects: Option<bool>,
+    max_redirects: Option<usize>,
     verify_ssl: Option<bool>,
+    client_cert: Option<ClientCertPayload>,
+    tunnel_proxy: Option<TunnelProxyPayload>,
 }
 
 #[derive(Serialize)]
@@ -301,15 +320,46 @@ async fn execute_http_request(payload: HttpExecutePayload) -> Result<HttpExecute
     let timeout = std::time::Duration::from_millis(payload.timeout_ms.unwrap_or(15_000).min(60_000));
 
     let redirect_policy = if payload.follow_redirects.unwrap_or(true) {
-        reqwest::redirect::Policy::limited(10)
+        reqwest::redirect::Policy::limited(payload.max_redirects.unwrap_or(10))
     } else {
         reqwest::redirect::Policy::none()
     };
 
-    let client = reqwest::Client::builder()
+    let mut builder = reqwest::Client::builder()
         .timeout(timeout)
         .redirect(redirect_policy)
-        .danger_accept_invalid_certs(!payload.verify_ssl.unwrap_or(true))
+        .danger_accept_invalid_certs(!payload.verify_ssl.unwrap_or(true));
+
+    if let Some(proxy_cfg) = payload.tunnel_proxy {
+        let p_url = proxy_cfg.url.trim();
+        if !p_url.is_empty() {
+            let mut proxy = reqwest::Proxy::all(p_url)
+                .map_err(|e| format!("Invalid proxy URL: {e}"))?;
+            if let Some(user) = proxy_cfg.username.filter(|u| !u.is_empty()) {
+                proxy = proxy.basic_auth(&user, proxy_cfg.password.as_deref().unwrap_or(""));
+            }
+            builder = builder.proxy(proxy);
+        }
+    }
+
+    if let Some(cert_cfg) = payload.client_cert {
+        if let Some(ca) = cert_cfg.ca_pem.filter(|s| !s.trim().is_empty()) {
+            let ca_cert = reqwest::Certificate::from_pem(ca.as_bytes())
+                .map_err(|e| format!("Invalid CA PEM: {e}"))?;
+            builder = builder.add_root_certificate(ca_cert);
+        }
+        if let (Some(cert), Some(key)) = (
+            cert_cfg.cert_pem.filter(|s| !s.trim().is_empty()),
+            cert_cfg.key_pem.filter(|s| !s.trim().is_empty()),
+        ) {
+            let combined = format!("{}\n{}", cert.trim(), key.trim());
+            let identity = reqwest::Identity::from_pem(combined.as_bytes())
+                .map_err(|e| format!("Invalid client cert/key PEM: {e}"))?;
+            builder = builder.identity(identity);
+        }
+    }
+
+    let client = builder
         .build()
         .map_err(|e| format!("HTTP client error: {e}"))?;
 
@@ -896,6 +946,132 @@ fn window_start_dragging(window: tauri::Window) {
     let _ = window.start_dragging();
 }
 
+#[tauri::command]
+fn get_pending_deep_link() -> Option<String> {
+    std::env::args()
+        .skip(1)
+        .find(|arg| arg.starts_with("apiopen://"))
+}
+
+#[tauri::command]
+async fn save_file(default_name: Option<String>, content: String) -> Result<serde_json::Value, String> {
+    let fname = default_name.unwrap_or_else(|| "export.json".to_string()).replace('"', "'");
+    let output = if cfg!(target_os = "windows") {
+        let script = format!(
+            "Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.SaveFileDialog; $d.FileName = '{}'; if ($d.ShowDialog() -eq 'OK') {{ Write-Output $d.FileName }}",
+            fname
+        );
+        Command::new("powershell.exe").args(["-NoLogo", "-NoProfile", "-Command", &script]).output()
+    } else if cfg!(target_os = "macos") {
+        Command::new("osascript")
+            .args(["-e", &format!("POSIX path of (choose file name default name \"{}\")", fname)])
+            .output()
+    } else {
+        Command::new("zenity")
+            .args(["--file-selection", "--save", "--confirm-overwrite", "--filename", &fname])
+            .output()
+    };
+    match output {
+        Ok(out) if out.status.success() => {
+            let p = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            if p.is_empty() {
+                return Ok(serde_json::json!({ "canceled": true }));
+            }
+            fs::write(&p, content.as_bytes()).map_err(|e| e.to_string())?;
+            Ok(serde_json::json!({ "canceled": false, "filePath": p }))
+        }
+        _ => Ok(serde_json::json!({ "canceled": true })),
+    }
+}
+
+#[tauri::command]
+async fn open_file(title: Option<String>) -> Result<serde_json::Value, String> {
+    let prompt = title.unwrap_or_else(|| "Open File".to_string()).replace('"', "'");
+    let output = if cfg!(target_os = "windows") {
+        let script = format!(
+            "Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.OpenFileDialog; $d.Title = '{}'; if ($d.ShowDialog() -eq 'OK') {{ Write-Output $d.FileName }}",
+            prompt
+        );
+        Command::new("powershell.exe").args(["-NoLogo", "-NoProfile", "-Command", &script]).output()
+    } else if cfg!(target_os = "macos") {
+        Command::new("osascript")
+            .args(["-e", &format!("POSIX path of (choose file with prompt \"{}\")", prompt)])
+            .output()
+    } else {
+        Command::new("zenity")
+            .args(["--file-selection", "--title", &prompt])
+            .output()
+    };
+    match output {
+        Ok(out) if out.status.success() => {
+            let p = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            if p.is_empty() {
+                return Ok(serde_json::json!({ "canceled": true }));
+            }
+            let content = fs::read_to_string(&p).map_err(|e| e.to_string())?;
+            Ok(serde_json::json!({ "canceled": false, "filePath": p, "content": content }))
+        }
+        _ => Ok(serde_json::json!({ "canceled": true })),
+    }
+}
+
+#[tauri::command]
+fn encrypt_secret(plain: String) -> Result<String, String> {
+    if cfg!(target_os = "windows") {
+        let b64_in = {
+            const TABLE: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+            let bytes = plain.as_bytes();
+            let mut out = String::new();
+            for chunk in bytes.chunks(3) {
+                let b0 = chunk[0] as usize;
+                let b1 = if chunk.len() > 1 { chunk[1] as usize } else { 0 };
+                let b2 = if chunk.len() > 2 { chunk[2] as usize } else { 0 };
+                out.push(TABLE[b0 >> 2] as char);
+                out.push(TABLE[((b0 & 3) << 4) | (b1 >> 4)] as char);
+                out.push(if chunk.len() > 1 { TABLE[((b1 & 15) << 2) | (b2 >> 6)] as char } else { '=' });
+                out.push(if chunk.len() > 2 { TABLE[b2 & 63] as char } else { '=' });
+            }
+            out
+        };
+        let script = format!(
+            "Add-Type -AssemblyName System.Security; $bytes = [Convert]::FromBase64String('{}'); $enc = [System.Security.Cryptography.ProtectedData]::Protect($bytes, $null, [System.Security.Cryptography.DataProtectionScope]::CurrentUser); [Convert]::ToBase64String($enc)",
+            b64_in
+        );
+        let out = Command::new("powershell.exe")
+            .args(["-NoLogo", "-NoProfile", "-Command", &script])
+            .output()
+            .map_err(|e| e.to_string())?;
+        if out.status.success() {
+            return Ok(format!("dpapi:{}", String::from_utf8_lossy(&out.stdout).trim()));
+        }
+    }
+    Ok(format!("plain:{}", plain))
+}
+
+#[tauri::command]
+fn decrypt_secret(cipher: String) -> Result<String, String> {
+    if let Some(rest) = cipher.strip_prefix("dpapi:") {
+        if cfg!(target_os = "windows") {
+            let clean = rest.trim().replace('\'', "");
+            let script = format!(
+                "Add-Type -AssemblyName System.Security; $enc = [Convert]::FromBase64String('{}'); $dec = [System.Security.Cryptography.ProtectedData]::Unprotect($enc, $null, [System.Security.Cryptography.DataProtectionScope]::CurrentUser); [Text.Encoding]::UTF8.GetString($dec)",
+                clean
+            );
+            let out = Command::new("powershell.exe")
+                .args(["-NoLogo", "-NoProfile", "-Command", &script])
+                .output()
+                .map_err(|e| e.to_string())?;
+            if out.status.success() {
+                return Ok(String::from_utf8_lossy(&out.stdout).trim_end_matches(&['\r', '\n'][..]).to_string());
+            }
+        }
+    }
+    if let Some(rest) = cipher.strip_prefix("plain:") {
+        return Ok(rest.to_string());
+    }
+    Ok(cipher)
+}
+
 fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
@@ -917,6 +1093,11 @@ fn main() {
             window_start_dragging,
             open_external,
             start_oauth_loopback,
+            get_pending_deep_link,
+            save_file,
+            open_file,
+            encrypt_secret,
+            decrypt_secret,
             check_for_updates,
             download_and_install_update
         ])

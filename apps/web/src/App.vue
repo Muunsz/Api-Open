@@ -104,29 +104,49 @@ async function handleAddCollectionRequest(
     if (kind === 'http' || kind === 'graphql') {
       settings.mainWorkspaceHidden = false;
       clientProtocol.value = 'http';
+      const reqMethod = kind === 'graphql' ? 'POST' : 'GET';
+      const reqBody =
+        kind === 'graphql'
+          ? {
+              mode: 'graphql' as const,
+              graphql: {
+                query: 'query {\n  \n}',
+                variables: '{}',
+              },
+            }
+          : { mode: 'none' as const };
       store.addTab({
         collectionId: col.id,
         name: reqName,
-        method: kind === 'graphql' ? 'POST' : 'GET',
+        method: reqMethod,
         url: '',
-        ...(kind === 'graphql'
-          ? {
-              body: {
-                mode: 'graphql',
-                graphql: {
-                  query: 'query {\n  \n}',
-                  variables: '{}',
-                },
-              },
-            }
-          : {}),
+        body: reqBody,
       });
       if (ws.isAuthenticated && ws.canEdit) {
-        try {
-          await store.saveActiveTab(col.id, reqName);
-        } catch {
-          // keep local tab open even if offline
-        }
+        const tempId = `temp-${Date.now()}`;
+        ws.upsertLocalRequest({
+          id: tempId,
+          collectionId: col.id,
+          name: reqName,
+          method: reqMethod,
+          url: '',
+          headers: [],
+          queryParams: [],
+          pathParams: [],
+          auth: { type: 'none' },
+          body: reqBody,
+          examples: [],
+          order: (col.requests?.length ?? 0) + 1,
+        });
+        addingRequestCollectionId.value = null;
+        void store
+          .saveActiveTab(col.id, reqName)
+          .then(() => {
+            ws.removeLocalRequest(tempId);
+          })
+          .catch(() => {
+            // keep local tab open even if offline
+          });
       }
       return;
     }
@@ -135,18 +155,35 @@ async function handleAddCollectionRequest(
     settings.mainWorkspaceHidden = false;
     clientProtocol.value = kind === 'sse' ? 'sse' : 'ws';
     if (ws.isAuthenticated && ws.accessToken && ws.canEdit) {
-      try {
-        await workspaceApi.createRequest(ws.accessToken, col.id, {
+      const tempId = `temp-${Date.now()}`;
+      ws.upsertLocalRequest({
+        id: tempId,
+        collectionId: col.id,
+        name: reqName,
+        method: 'GET',
+        url: '',
+        headers: [],
+        queryParams: [],
+        pathParams: [],
+        auth: { type: 'none' },
+        body: { mode: 'none' },
+        examples: [],
+        order: (col.requests?.length ?? 0) + 1,
+      });
+      addingRequestCollectionId.value = null;
+      void workspaceApi
+        .createRequest(ws.accessToken, col.id, {
           name: reqName,
           method: 'GET',
           url: '',
+        })
+        .then((created) => {
+          ws.removeLocalRequest(tempId);
+          ws.upsertLocalRequest(created);
+        })
+        .catch(() => {
+          // ignore if offline
         });
-        if (ws.activeWorkspaceId) {
-          await ws.refreshCollections(ws.activeWorkspaceId);
-        }
-      } catch {
-        // ignore if offline
-      }
     }
   } finally {
     addingRequestCollectionId.value = null;

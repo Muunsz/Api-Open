@@ -1245,9 +1245,12 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   async function createTeamWorkspace(name: string) {
     if (!accessToken.value) return;
     const created = await workspaceApi.createWorkspace(accessToken.value, name);
-    await loadWorkspaces();
+    workspaces.value = [...workspaces.value, { ...created, role: created.role ?? 'OWNER' }];
     activeWorkspaceId.value = created.id;
-    await loadWorkspaceData(created.id);
+    collections.value = [];
+    environments.value = [];
+    members.value = [];
+    monitors.value = [];
   }
 
   async function deleteWorkspace(workspaceId: string) {
@@ -1313,18 +1316,26 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         }
       });
     }
-    await ensureMembersLoaded(true);
+    if (res.addedImmediately) {
+      await ensureMembersLoaded(true);
+    }
     return res;
   }
 
   async function removeMember(memberId: string) {
     if (!accessToken.value || !activeWorkspaceId.value) return;
-    await workspaceApi.removeMember(
-      accessToken.value,
-      activeWorkspaceId.value,
-      memberId,
-    );
-    await ensureMembersLoaded(true);
+    const prev = members.value;
+    members.value = members.value.filter((m) => m.id !== memberId);
+    try {
+      await workspaceApi.removeMember(
+        accessToken.value,
+        activeWorkspaceId.value,
+        memberId,
+      );
+    } catch (err) {
+      members.value = prev;
+      throw err;
+    }
   }
 
   async function updateMemberRole(
@@ -1332,24 +1343,108 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     role: 'OWNER' | 'EDITOR' | 'VIEWER',
   ) {
     if (!accessToken.value || !activeWorkspaceId.value) return;
-    await workspaceApi.updateMemberRole(
+    const updated = await workspaceApi.updateMemberRole(
       accessToken.value,
       activeWorkspaceId.value,
       memberId,
       role,
     );
-    await ensureMembersLoaded(true);
+    if (updated?.id) {
+      members.value = members.value.map((m) =>
+        m.id === memberId ? { ...m, ...updated } : m,
+      );
+    } else {
+      members.value = members.value.map((m) =>
+        m.id === memberId ? { ...m, role } : m,
+      );
+    }
+  }
+
+  function upsertLocalCollection(col: CollectionDto) {
+    const idx = collections.value.findIndex((c) => c.id === col.id);
+    if (idx !== -1) {
+      const existing = collections.value[idx];
+      collections.value[idx] = {
+        ...existing,
+        ...col,
+        requests: col.requests ?? existing.requests ?? [],
+      };
+    } else {
+      collections.value = [
+        ...collections.value,
+        { ...col, requests: col.requests ?? [] },
+      ];
+    }
+  }
+
+  function removeLocalCollection(id: string) {
+    // Also remove nested child collections if any
+    const toRemove = new Set<string>([id]);
+    let added = true;
+    while (added) {
+      added = false;
+      for (const c of collections.value) {
+        if (c.parentId && toRemove.has(c.parentId) && !toRemove.has(c.id)) {
+          toRemove.add(c.id);
+          added = true;
+        }
+      }
+    }
+    collections.value = collections.value.filter((c) => !toRemove.has(c.id));
+  }
+
+  function upsertLocalRequest(req: ApiRequestDto) {
+    const targetColIdx = collections.value.findIndex(
+      (c) => c.id === req.collectionId,
+    );
+    if (targetColIdx === -1) return;
+    // Remove from any other collection in case collectionId changed
+    for (let i = 0; i < collections.value.length; i++) {
+      if (i === targetColIdx) continue;
+      const list = collections.value[i].requests;
+      if (list?.some((r) => r.id === req.id)) {
+        collections.value[i] = {
+          ...collections.value[i],
+          requests: list.filter((r) => r.id !== req.id),
+        };
+      }
+    }
+    const targetCol = collections.value[targetColIdx];
+    const currentReqs = targetCol.requests ?? [];
+    const reqIdx = currentReqs.findIndex((r) => r.id === req.id);
+    const nextReqs =
+      reqIdx !== -1
+        ? currentReqs.map((r, i) => (i === reqIdx ? { ...r, ...req } : r))
+        : [...currentReqs, req];
+    collections.value[targetColIdx] = {
+      ...targetCol,
+      requests: nextReqs,
+    };
+  }
+
+  function removeLocalRequest(id: string) {
+    collections.value = collections.value.map((c) => {
+      if (!c.requests?.some((r) => r.id === id)) return c;
+      return {
+        ...c,
+        requests: c.requests.filter((r) => r.id !== id),
+      };
+    });
   }
 
   async function createCollection(name: string, parentId?: string) {
     if (!accessToken.value || !activeWorkspaceId.value) return;
-    await workspaceApi.createCollection(
+    const created = await workspaceApi.createCollection(
       accessToken.value,
       activeWorkspaceId.value,
       name,
       parentId,
     );
-    await refreshCollections();
+    if (created?.id) {
+      upsertLocalCollection(created);
+    } else {
+      await refreshCollections();
+    }
   }
 
   async function updateCollection(
@@ -1364,8 +1459,12 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     },
   ) {
     if (!accessToken.value || !activeWorkspaceId.value) return;
-    await workspaceApi.updateCollection(accessToken.value, id, payload);
-    await refreshCollections();
+    const updated = await workspaceApi.updateCollection(accessToken.value, id, payload);
+    if (updated?.id) {
+      upsertLocalCollection(updated);
+    } else {
+      await refreshCollections();
+    }
   }
 
   async function moveOrReorderRequest(
@@ -1374,11 +1473,15 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     order: number,
   ) {
     if (!accessToken.value || !activeWorkspaceId.value) return;
-    await workspaceApi.updateRequest(accessToken.value, requestId, {
+    const updated = await workspaceApi.updateRequest(accessToken.value, requestId, {
       collectionId: targetCollectionId,
       order,
     });
-    await refreshCollections();
+    if (updated?.id) {
+      upsertLocalRequest(updated);
+    } else {
+      await refreshCollections();
+    }
   }
 
   async function moveOrReorderCollection(
@@ -1387,11 +1490,15 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     order: number,
   ) {
     if (!accessToken.value || !activeWorkspaceId.value) return;
-    await workspaceApi.updateCollection(accessToken.value, collectionId, {
+    const updated = await workspaceApi.updateCollection(accessToken.value, collectionId, {
       parentId,
       order,
     });
-    await refreshCollections();
+    if (updated?.id) {
+      upsertLocalCollection(updated);
+    } else {
+      await refreshCollections();
+    }
   }
 
   async function createMonitor(payload: {
@@ -1400,48 +1507,59 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     intervalMinutes: number;
   }) {
     if (!accessToken.value || !activeWorkspaceId.value) return;
-    await workspaceApi.createMonitor(
+    const created = await workspaceApi.createMonitor(
       accessToken.value,
       activeWorkspaceId.value,
       payload,
     );
-    monitors.value = await workspaceApi.listMonitors(
-      accessToken.value,
-      activeWorkspaceId.value,
-    );
+    if (created?.id) {
+      monitors.value = [created, ...monitors.value];
+    } else {
+      monitors.value = await workspaceApi.listMonitors(
+        accessToken.value,
+        activeWorkspaceId.value,
+      );
+    }
   }
 
   async function toggleMonitor(id: string, enabled: boolean) {
     if (!accessToken.value || !activeWorkspaceId.value) return;
-    await workspaceApi.updateMonitor(accessToken.value, id, { enabled });
-    monitors.value = await workspaceApi.listMonitors(
-      accessToken.value,
-      activeWorkspaceId.value,
-    );
+    const updated = await workspaceApi.updateMonitor(accessToken.value, id, { enabled });
+    if (updated?.id) {
+      monitors.value = monitors.value.map((m) => (m.id === id ? { ...m, ...updated } : m));
+    } else {
+      monitors.value = monitors.value.map((m) => (m.id === id ? { ...m, enabled } : m));
+    }
   }
 
   async function runMonitorNow(id: string) {
     if (!accessToken.value || !activeWorkspaceId.value) return;
-    await workspaceApi.runMonitor(accessToken.value, id);
-    monitors.value = await workspaceApi.listMonitors(
-      accessToken.value,
-      activeWorkspaceId.value,
-    );
+    const updated = await workspaceApi.runMonitor(accessToken.value, id);
+    if (updated?.id) {
+      monitors.value = monitors.value.map((m) => (m.id === id ? { ...m, ...updated } : m));
+    }
   }
 
   async function deleteMonitor(id: string) {
     if (!accessToken.value || !activeWorkspaceId.value) return;
-    await workspaceApi.deleteMonitor(accessToken.value, id);
-    monitors.value = await workspaceApi.listMonitors(
-      accessToken.value,
-      activeWorkspaceId.value,
-    );
+    const prev = monitors.value;
+    monitors.value = monitors.value.filter((m) => m.id !== id);
+    try {
+      await workspaceApi.deleteMonitor(accessToken.value, id);
+    } catch (err) {
+      monitors.value = prev;
+      throw err;
+    }
   }
 
   async function duplicateCollection(id: string) {
     if (!accessToken.value || !activeWorkspaceId.value) return;
-    await workspaceApi.duplicateCollection(accessToken.value, id);
-    await refreshCollections();
+    const created = await workspaceApi.duplicateCollection(accessToken.value, id);
+    if (created?.id) {
+      upsertLocalCollection(created);
+    } else {
+      await refreshCollections();
+    }
   }
 
   async function deleteCollection(id: string) {
@@ -1457,19 +1575,28 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       });
       recordAudit('Deleted Collection', found.name);
     }
-    await workspaceApi.deleteCollection(accessToken.value, id);
-    await refreshCollections();
+    removeLocalCollection(id);
+    try {
+      await workspaceApi.deleteCollection(accessToken.value, id);
+    } catch (err) {
+      await refreshCollections();
+      throw err;
+    }
   }
 
   async function renameRequest(id: string, name: string) {
     if (!accessToken.value || !activeWorkspaceId.value) return;
-    await workspaceApi.updateRequest(accessToken.value, id, { name: name.trim() });
-    await refreshCollections();
+    const updated = await workspaceApi.updateRequest(accessToken.value, id, { name: name.trim() });
+    if (updated?.id) {
+      upsertLocalRequest(updated);
+    } else {
+      await refreshCollections();
+    }
   }
 
   async function duplicateRequest(req: ApiRequestDto) {
     if (!accessToken.value || !activeWorkspaceId.value) return;
-    await workspaceApi.createRequest(accessToken.value, req.collectionId, {
+    const created = await workspaceApi.createRequest(accessToken.value, req.collectionId, {
       name: `${req.name} Copy`,
       method: req.method,
       url: req.url,
@@ -1482,7 +1609,11 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       preRequestScript: req.preRequestScript,
       testScript: req.testScript,
     });
-    await refreshCollections();
+    if (created?.id) {
+      upsertLocalRequest(created);
+    } else {
+      await refreshCollections();
+    }
   }
 
   async function deleteRequest(id: string) {
@@ -1498,8 +1629,13 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       });
       recordAudit('Deleted Request', found.name);
     }
-    await workspaceApi.deleteRequest(accessToken.value, id);
-    await refreshCollections();
+    removeLocalRequest(id);
+    try {
+      await workspaceApi.deleteRequest(accessToken.value, id);
+    } catch (err) {
+      await refreshCollections();
+      throw err;
+    }
   }
 
   function getEffectiveCollectionAuthAndHeaders(collectionId?: string): {
@@ -1570,8 +1706,13 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       name,
       variables,
     );
-    await refreshEnvironments();
-    activeEnvId.value = created.id;
+    if (created?.id) {
+      environments.value = [...environments.value, created];
+      activeEnvId.value = created.id;
+    } else {
+      await refreshEnvironments();
+      activeEnvId.value = '';
+    }
   }
 
   async function updateEnvironment(
@@ -1597,8 +1738,14 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       saveLocalEnvironments(environments.value);
       return;
     }
-    await workspaceApi.updateEnvironment(accessToken.value, id, payload);
-    await refreshEnvironments();
+    const updated = await workspaceApi.updateEnvironment(accessToken.value, id, payload);
+    if (updated?.id) {
+      environments.value = environments.value.map((env) =>
+        env.id === id ? updated : env,
+      );
+    } else {
+      await refreshEnvironments();
+    }
   }
 
   async function deleteEnvironment(id: string) {
@@ -1622,9 +1769,14 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       if (activeEnvId.value === id) activeEnvId.value = '';
       return;
     }
-    await workspaceApi.deleteEnvironment(accessToken.value, id);
+    environments.value = environments.value.filter((env) => env.id !== id);
     if (activeEnvId.value === id) activeEnvId.value = '';
-    await refreshEnvironments();
+    try {
+      await workspaceApi.deleteEnvironment(accessToken.value, id);
+    } catch (err) {
+      await refreshEnvironments();
+      throw err;
+    }
   }
 
   function mergeImportedFolderInto(
@@ -1691,10 +1843,20 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         node.name,
         parentId,
       );
+      if (createdCol?.id) {
+        upsertLocalCollection(createdCol);
+      }
       advanceOperationProgress(`Folder: ${node.name}`);
-      for (const req of node.requests) {
-        await workspaceApi.createRequest(accessToken.value!, createdCol.id, req);
-        advanceOperationProgress(`${req.method} ${req.name}`);
+      if (node.requests.length > 0) {
+        const createdReqs = await workspaceApi.createRequestsBulk(
+          accessToken.value!,
+          createdCol.id,
+          node.requests,
+        );
+        for (const req of createdReqs) {
+          upsertLocalRequest(req);
+        }
+        advanceOperationProgress(`${createdReqs.length} requests in ${node.name}`);
       }
       for (const sub of node.folders) {
         await saveImportedNode(sub, createdCol.id);
@@ -1823,6 +1985,10 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     loadWorkspaceData,
     refreshCollections,
     refreshEnvironments,
+    upsertLocalCollection,
+    removeLocalCollection,
+    upsertLocalRequest,
+    removeLocalRequest,
     ensureMembersLoaded,
     ensureMonitorsLoaded,
     updateProfile,

@@ -51,7 +51,47 @@ export function initTauriDesktopShim(): void {
     }
   };
 
-  const executeRequest = (rawPayload: any) => {
+  const sha256Hex = async (msg: string): Promise<string> => {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(msg));
+    return Array.from(new Uint8Array(buf))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  };
+
+  const hmacSha256Raw = async (key: Uint8Array | string, msg: string): Promise<Uint8Array> => {
+    const rawKey = typeof key === 'string' ? new TextEncoder().encode(key) : key;
+    const keyBuf = rawKey.buffer.slice(rawKey.byteOffset, rawKey.byteOffset + rawKey.byteLength) as ArrayBuffer;
+    const cryptoKey = await crypto.subtle.importKey(
+      'raw',
+      keyBuf,
+      { name: 'HMAC', hash: 'SHA-256' },
+      false,
+      ['sign'],
+    );
+    const sig = await crypto.subtle.sign('HMAC', cryptoKey, new TextEncoder().encode(msg));
+    return new Uint8Array(sig);
+  };
+
+  const hmacSha256Hex = async (key: Uint8Array | string, msg: string): Promise<string> => {
+    const bytes = await hmacSha256Raw(key, msg);
+    return Array.from(bytes)
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  };
+
+  const hmacSha1Base64 = async (key: string, msg: string): Promise<string> => {
+    const cryptoKey = await crypto.subtle.importKey(
+      'raw',
+      new TextEncoder().encode(key),
+      { name: 'HMAC', hash: 'SHA-1' },
+      false,
+      ['sign'],
+    );
+    const sig = await crypto.subtle.sign('HMAC', cryptoKey, new TextEncoder().encode(msg));
+    return btoa(String.fromCharCode(...new Uint8Array(sig)));
+  };
+
+  const executeRequest = async (rawPayload: any) => {
     let finalUrl = String(rawPayload?.url || '').trim();
     const headers: Record<string, string> = {};
     if (rawPayload?.headers && typeof rawPayload.headers === 'object') {
@@ -110,6 +150,96 @@ export function initTauriDesktopShim(): void {
       } else if (auth.type === 'oauth2' && auth.oauth2?.accessToken && !hasHeader('authorization')) {
         const prefix = auth.oauth2.headerPrefix || 'Bearer';
         headers['Authorization'] = `${prefix} ${auth.oauth2.accessToken}`;
+      } else if (auth.type === 'aws' && auth.aws?.accessKeyId && auth.aws?.secretAccessKey && !hasHeader('authorization')) {
+        try {
+          const parsedUrl = new URL(finalUrl);
+          const now = new Date();
+          const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, '');
+          const dateStamp = amzDate.slice(0, 8);
+          const region = auth.aws.region || 'us-east-1';
+          const service = auth.aws.service || 'execute-api';
+          headers['X-Amz-Date'] = amzDate;
+          if (auth.aws.sessionToken) headers['X-Amz-Security-Token'] = auth.aws.sessionToken;
+          const bodyText = typeof rawPayload?.body === 'string' ? rawPayload.body : '';
+          const payloadHash = await sha256Hex(bodyText);
+          const signedHdrKeys = Object.keys(headers).map((k) => k.toLowerCase()).sort();
+          const canonicalHeaders = signedHdrKeys
+            .map((k) => `${k}:${headers[Object.keys(headers).find((orig) => orig.toLowerCase() === k)!].trim()}\n`)
+            .join('');
+          const signedHeaders = signedHdrKeys.join(';');
+          const canonicalQuery = Array.from(parsedUrl.searchParams.entries())
+            .sort(([a], [b]) => a.localeCompare(b))
+            .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
+            .join('&');
+          const canonicalReq = [
+            String(rawPayload?.method || 'GET').toUpperCase(),
+            parsedUrl.pathname || '/',
+            canonicalQuery,
+            canonicalHeaders,
+            signedHeaders,
+            payloadHash,
+          ].join('\n');
+          const scope = `${dateStamp}/${region}/${service}/aws4_request`;
+          const stringToSign = ['AWS4-HMAC-SHA256', amzDate, scope, await sha256Hex(canonicalReq)].join('\n');
+          const kDate = await hmacSha256Raw(`AWS4${auth.aws.secretAccessKey}`, dateStamp);
+          const kRegion = await hmacSha256Raw(kDate, region);
+          const kService = await hmacSha256Raw(kRegion, service);
+          const kSigning = await hmacSha256Raw(kService, 'aws4_request');
+          const sig = await hmacSha256Hex(kSigning, stringToSign);
+          headers['Authorization'] =
+            `AWS4-HMAC-SHA256 Credential=${auth.aws.accessKeyId}/${scope}, SignedHeaders=${signedHeaders}, Signature=${sig}`;
+        } catch {
+          // fallback if URL invalid
+        }
+      } else if (auth.type === 'oauth1' && auth.oauth1?.consumerKey && !hasHeader('authorization')) {
+        try {
+          const parsedUrl = new URL(finalUrl);
+          const nonce = Math.random().toString(36).slice(2) + Date.now().toString(36);
+          const timestamp = Math.floor(Date.now() / 1000).toString();
+          const sigMethod = auth.oauth1.signatureMethod || 'HMAC-SHA1';
+          const oauthParams: Record<string, string> = {
+            oauth_consumer_key: auth.oauth1.consumerKey,
+            oauth_nonce: nonce,
+            oauth_signature_method: sigMethod,
+            oauth_timestamp: timestamp,
+            oauth_version: '1.0',
+            ...(auth.oauth1.token ? { oauth_token: auth.oauth1.token } : {}),
+          };
+          const allParams = new URLSearchParams(parsedUrl.searchParams);
+          for (const [k, v] of Object.entries(oauthParams)) allParams.set(k, v);
+          const paramStr = Array.from(allParams.entries())
+            .sort(([a], [b]) => a.localeCompare(b))
+            .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
+            .join('&');
+          const baseUrl = `${parsedUrl.origin}${parsedUrl.pathname}`;
+          const baseStr = `${String(rawPayload?.method || 'GET').toUpperCase()}&${encodeURIComponent(baseUrl)}&${encodeURIComponent(paramStr)}`;
+          const signingKey = `${encodeURIComponent(auth.oauth1.consumerSecret || '')}&${encodeURIComponent(auth.oauth1.tokenSecret || '')}`;
+          const sig =
+            sigMethod === 'PLAINTEXT'
+              ? signingKey
+              : await hmacSha1Base64(signingKey, baseStr);
+          oauthParams.oauth_signature = sig;
+          headers['Authorization'] =
+            'OAuth ' +
+            Object.entries(oauthParams)
+              .map(([k, v]) => `${k}="${encodeURIComponent(v)}"`)
+              .join(', ');
+        } catch {
+          // ignore
+        }
+      } else if (auth.type === 'hawk' && auth.hawk?.id && auth.hawk?.key && !hasHeader('authorization')) {
+        try {
+          const parsedUrl = new URL(finalUrl);
+          const ts = Math.floor(Date.now() / 1000).toString();
+          const nonce = Math.random().toString(36).slice(2, 10);
+          const port = parsedUrl.port || (parsedUrl.protocol === 'https:' ? '443' : '80');
+          const normalized = `hawk.1.header\n${ts}\n${nonce}\n${String(rawPayload?.method || 'GET').toUpperCase()}\n${parsedUrl.pathname}${parsedUrl.search}\n${parsedUrl.hostname}\n${port}\n\n\n`;
+          const macBytes = await hmacSha256Raw(auth.hawk.key, normalized);
+          const macB64 = btoa(String.fromCharCode(...macBytes));
+          headers['Authorization'] = `Hawk id="${auth.hawk.id}", ts="${ts}", nonce="${nonce}", mac="${macB64}"`;
+        } catch {
+          // ignore
+        }
       }
     }
 
@@ -183,7 +313,10 @@ export function initTauriDesktopShim(): void {
         body: bodyStr ?? null,
         timeoutMs: typeof rawPayload?.timeoutMs === 'number' ? rawPayload.timeoutMs : 15000,
         followRedirects: rawPayload?.followRedirects !== false,
+        maxRedirects: typeof rawPayload?.maxRedirects === 'number' ? rawPayload.maxRedirects : 10,
         verifySsl: rawPayload?.verifySsl !== false,
+        clientCert: rawPayload?.clientCert || null,
+        tunnelProxy: rawPayload?.tunnelProxy || null,
       },
     });
   };
@@ -262,6 +395,12 @@ export function initTauriDesktopShim(): void {
         deepLinkListeners.delete(callback);
       };
     },
+    saveFile: (opts: { defaultName?: string; content: string }) =>
+      invoke('save_file', { defaultName: opts?.defaultName, content: opts?.content ?? '' }),
+    openFile: (opts?: { title?: string }) =>
+      invoke('open_file', { title: opts?.title }),
+    encryptSecret: (plain: string) => invoke('encrypt_secret', { plain }),
+    decryptSecret: (cipher: string) => invoke('decrypt_secret', { cipher }),
     executeRequest,
     executeHttpRequest: executeRequest,
     executeDbQuery,
@@ -339,4 +478,12 @@ export function initTauriDesktopShim(): void {
       return () => terminalExitListeners.delete(cb);
     },
   };
+
+  invoke('get_pending_deep_link')
+    .then((url: unknown) => {
+      if (typeof url === 'string' && url) {
+        w.__apiOpenDispatchDeepLink?.(url);
+      }
+    })
+    .catch(() => undefined);
 }

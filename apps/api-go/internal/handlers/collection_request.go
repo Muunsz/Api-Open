@@ -332,6 +332,81 @@ func CreateRequest(gdb *gorm.DB) gin.HandlerFunc {
 	}
 }
 
+func CreateRequestsBulk(gdb *gorm.DB) gin.HandlerFunc {
+	type reqInput struct {
+		Name             string          `json:"name"`
+		Method           string          `json:"method"`
+		URL              string          `json:"url"`
+		Headers          json.RawMessage `json:"headers"`
+		QueryParams      json.RawMessage `json:"queryParams"`
+		PathParams       json.RawMessage `json:"pathParams"`
+		Auth             json.RawMessage `json:"auth"`
+		Body             json.RawMessage `json:"body"`
+		Examples         json.RawMessage `json:"examples"`
+		Settings         json.RawMessage `json:"settings"`
+		PreRequestScript *string         `json:"preRequestScript"`
+		TestScript       *string         `json:"testScript"`
+		Order            int             `json:"order"`
+	}
+	return func(c *gin.Context) {
+		colID := c.Param("id")
+		if colID == "" {
+			colID = c.Param("collectionId")
+		}
+		var body struct {
+			Requests []reqInput `json:"requests" binding:"required"`
+		}
+		if err := c.ShouldBindJSON(&body); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"message": err.Error()})
+			return
+		}
+		if len(body.Requests) == 0 {
+			c.JSON(http.StatusOK, []models.ApiRequest{})
+			return
+		}
+		now := time.Now()
+		reqs := make([]models.ApiRequest, 0, len(body.Requests))
+		for idx, item := range body.Requests {
+			method := strings.ToUpper(strings.TrimSpace(item.Method))
+			if method == "" {
+				method = "GET"
+			}
+			name := strings.TrimSpace(item.Name)
+			if name == "" {
+				name = "New Request"
+			}
+			order := item.Order
+			if order == 0 {
+				order = idx
+			}
+			reqs = append(reqs, models.ApiRequest{
+				ID:               uuid.NewString(),
+				CollectionID:     colID,
+				Name:             name,
+				Method:           method,
+				URL:              item.URL,
+				Headers:          toJSONOrDefault(item.Headers, `[]`),
+				QueryParams:      toJSONOrDefault(item.QueryParams, `[]`),
+				PathParams:       toJSONOrDefault(item.PathParams, `[]`),
+				Auth:             toJSONOrDefault(item.Auth, `{"type":"none"}`),
+				Body:             toJSONOrDefault(item.Body, `{"mode":"none"}`),
+				Examples:         toJSONOrDefault(item.Examples, `[]`),
+				Settings:         toJSONOrDefault(item.Settings, `{}`),
+				PreRequestScript: item.PreRequestScript,
+				TestScript:       item.TestScript,
+				Order:            order,
+				CreatedAt:        now,
+				UpdatedAt:        now,
+			})
+		}
+		if err := gdb.CreateInBatches(&reqs, 100).Error; err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"message": err.Error()})
+			return
+		}
+		c.JSON(http.StatusCreated, reqs)
+	}
+}
+
 func UpdateRequest(gdb *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		id := c.Param("id")
@@ -341,7 +416,7 @@ func UpdateRequest(gdb *gorm.DB) gin.HandlerFunc {
 			return
 		}
 		updates := map[string]any{"updatedAt": time.Now()}
-		for _, k := range []string{"name", "method", "url", "preRequestScript", "testScript", "order"} {
+		for _, k := range []string{"name", "method", "url", "collectionId", "preRequestScript", "testScript", "order"} {
 			if v, ok := body[k]; ok {
 				updates[k] = v
 			}

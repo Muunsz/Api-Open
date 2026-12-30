@@ -112,7 +112,7 @@ function openSaveRealtimeDialog() {
 
 async function confirmSaveRealtime() {
   if (!wsStore.accessToken || !saveCollectionId.value || !saveRequestName.value.trim()) return;
-  await workspaceApi.createRequest(wsStore.accessToken, saveCollectionId.value, {
+  const created = await workspaceApi.createRequest(wsStore.accessToken, saveCollectionId.value, {
     name: saveRequestName.value.trim(),
     method: 'GET',
     url: url.value.trim(),
@@ -127,7 +127,11 @@ async function confirmSaveRealtime() {
       socketioEvent: socketioEvent.value,
     } as Record<string, unknown>,
   });
-  await wsStore.refreshCollections();
+  if (created?.id) {
+    wsStore.upsertLocalRequest(created);
+  } else {
+    await wsStore.refreshCollections();
+  }
   saveDialogVisible.value = false;
   ElMessage.success('Realtime endpoint saved to collection');
 }

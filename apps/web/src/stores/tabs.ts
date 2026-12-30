@@ -650,6 +650,7 @@ export const useTabsStore = defineStore('tabs', () => {
         payload,
       );
       tab.name = updated.name;
+      ws.upsertLocalRequest(updated);
     } else if (collectionId) {
       const created = await workspaceApi.createRequest(
         ws.accessToken,
@@ -659,10 +660,7 @@ export const useTabsStore = defineStore('tabs', () => {
       tab.savedRequestId = created.id;
       tab.collectionId = created.collectionId;
       tab.name = created.name;
-    }
-
-    if (ws.activeWorkspaceId) {
-      await ws.refreshCollections(ws.activeWorkspaceId);
+      ws.upsertLocalRequest(created);
     }
   }
 

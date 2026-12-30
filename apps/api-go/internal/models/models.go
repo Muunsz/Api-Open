@@ -219,3 +219,11 @@ type CollectionPullRequest struct {
 }
 
 func (CollectionPullRequest) TableName() string { return "CollectionPullRequest" }
+
+type WorkspaceGrpcMock struct {
+	WorkspaceID string         `gorm:"column:workspaceId;primaryKey" json:"workspaceId"`
+	Rules       datatypes.JSON `gorm:"column:rules;type:jsonb" json:"rules"`
+	UpdatedAt   time.Time      `gorm:"column:updatedAt" json:"updatedAt"`
+}
+
+func (WorkspaceGrpcMock) TableName() string { return "WorkspaceGrpcMock" }

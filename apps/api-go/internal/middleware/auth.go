@@ -10,12 +10,68 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/muunsz/api-open/api-go/internal/models"
 	"gorm.io/gorm"
 )
+
+type cachedAuthEntry struct {
+	user      AuthUser
+	expiresAt time.Time
+}
+
+var authTokenCache sync.Map // map[string]cachedAuthEntry (key = sha256 hex of bearer token)
+
+func hashBearerToken(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
+}
+
+func verifySupabaseJWTLocally(token string) (AuthUser, int64, bool) {
+	secret := strings.TrimSpace(os.Getenv("SUPABASE_JWT_SECRET"))
+	if secret == "" {
+		return AuthUser{}, 0, false
+	}
+	parts := strings.Split(token, ".")
+	if len(parts) != 3 {
+		return AuthUser{}, 0, false
+	}
+	headerBytes, err := base64.RawURLEncoding.DecodeString(parts[0])
+	if err != nil {
+		return AuthUser{}, 0, false
+	}
+	var hdr struct {
+		Alg string `json:"alg"`
+	}
+	if err := json.Unmarshal(headerBytes, &hdr); err != nil || hdr.Alg != "HS256" {
+		return AuthUser{}, 0, false
+	}
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write([]byte(parts[0] + "." + parts[1]))
+	expectedSig := base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+	if !hmac.Equal([]byte(parts[2]), []byte(expectedSig)) {
+		return AuthUser{}, 0, false
+	}
+	payloadBytes, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		return AuthUser{}, 0, false
+	}
+	var claims struct {
+		Sub   string `json:"sub"`
+		Email string `json:"email"`
+		Exp   int64  `json:"exp"`
+	}
+	if err := json.Unmarshal(payloadBytes, &claims); err != nil || claims.Sub == "" {
+		return AuthUser{}, 0, false
+	}
+	if claims.Exp > 0 && time.Now().Unix() >= claims.Exp {
+		return AuthUser{}, 0, false
+	}
+	return AuthUser{ID: claims.Sub, Email: claims.Email}, claims.Exp, true
+}
 
 type AuthUser struct {
 	ID    string `json:"id"`
@@ -64,6 +120,38 @@ func RequireSupabaseAuth(gdb *gorm.DB) gin.HandlerFunc {
 			return
 		}
 
+		tokenHash := hashBearerToken(token)
+		if cached, ok := authTokenCache.Load(tokenHash); ok {
+			if entry, valid := cached.(cachedAuthEntry); valid && time.Now().Before(entry.expiresAt) {
+				c.Set("authUser", entry.user)
+				c.Next()
+				return
+			}
+			authTokenCache.Delete(tokenHash)
+		}
+
+		if localUser, exp, ok := verifySupabaseJWTLocally(token); ok {
+			if gdb != nil {
+				var existing models.User
+				if err := gdb.Select("id").Where("id = ?", localUser.ID).First(&existing).Error; err != nil {
+					_ = gdb.Create(&models.User{
+						ID:    localUser.ID,
+						Email: localUser.Email,
+					}).Error
+				}
+			}
+			ttl := time.Now().Add(60 * time.Second)
+			if exp > 0 {
+				if expTime := time.Unix(exp, 0); expTime.Before(ttl) {
+					ttl = expTime
+				}
+			}
+			authTokenCache.Store(tokenHash, cachedAuthEntry{user: localUser, expiresAt: ttl})
+			c.Set("authUser", localUser)
+			c.Next()
+			return
+		}
+
 		sbURL := strings.TrimRight(os.Getenv("SUPABASE_URL"), "/")
 		sbAnon := os.Getenv("SUPABASE_ANON_KEY")
 		if sbURL == "" {
@@ -100,7 +188,7 @@ func RequireSupabaseAuth(gdb *gorm.DB) gin.HandlerFunc {
 
 		if gdb != nil {
 			var existing models.User
-			if err := gdb.Where("id = ?", sbUser.ID).First(&existing).Error; err != nil {
+			if err := gdb.Select("id").Where("id = ?", sbUser.ID).First(&existing).Error; err != nil {
 				_ = gdb.Create(&models.User{
 					ID:    sbUser.ID,
 					Email: sbUser.Email,
@@ -108,7 +196,12 @@ func RequireSupabaseAuth(gdb *gorm.DB) gin.HandlerFunc {
 			}
 		}
 
-		c.Set("authUser", AuthUser{ID: sbUser.ID, Email: sbUser.Email})
+		authUser := AuthUser{ID: sbUser.ID, Email: sbUser.Email}
+		authTokenCache.Store(tokenHash, cachedAuthEntry{
+			user:      authUser,
+			expiresAt: time.Now().Add(60 * time.Second),
+		})
+		c.Set("authUser", authUser)
 		c.Next()
 	}
 }
