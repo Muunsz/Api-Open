@@ -49,6 +49,197 @@ fn get_app_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }
 
+fn parse_semver_tuple(v: &str) -> (u64, u64, u64) {
+    let clean = v.trim().trim_start_matches('v');
+    let mut parts = clean.split('.').map(|s| {
+        s.chars()
+            .take_while(|c| c.is_ascii_digit())
+            .collect::<String>()
+            .parse::<u64>()
+            .unwrap_or(0)
+    });
+    (
+        parts.next().unwrap_or(0),
+        parts.next().unwrap_or(0),
+        parts.next().unwrap_or(0),
+    )
+}
+
+#[tauri::command]
+async fn check_for_updates() -> Result<serde_json::Value, String> {
+    let current_version = env!("CARGO_PKG_VERSION").to_string();
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(12))
+        .build()
+        .map_err(|e| format!("HTTP client error: {e}"))?;
+
+    let resp = client
+        .get("https://api.github.com/repos/Muunsz/Api-Open/releases/latest")
+        .header("User-Agent", "Api-Open-Desktop-Rust")
+        .header("Accept", "application/vnd.github+json")
+        .send()
+        .await
+        .map_err(|e| format!("Update check failed: {e}"))?;
+
+    if !resp.status().is_success() {
+        return Ok(serde_json::json!({
+            "currentVersion": current_version,
+            "latestVersion": current_version,
+            "updateAvailable": false,
+            "error": format!("GitHub API HTTP {}", resp.status().as_u16())
+        }));
+    }
+
+    let data: serde_json::Value = resp
+        .json()
+        .await
+        .map_err(|e| format!("Invalid release JSON: {e}"))?;
+
+    let tag = data["tag_name"].as_str().unwrap_or("");
+    let latest_version = tag.trim().trim_start_matches('v').to_string();
+
+    let target_asset = if cfg!(target_os = "windows") {
+        "Api-Open-Rust-Windows.exe"
+    } else if cfg!(target_os = "macos") {
+        "Api-Open-Rust-macOS.dmg"
+    } else {
+        "Api-Open-Rust-Linux.deb"
+    };
+
+    let mut download_url: Option<String> = None;
+    if let Some(assets) = data["assets"].as_array() {
+        for a in assets {
+            if a["name"].as_str() == Some(target_asset) {
+                download_url = a["browser_download_url"].as_str().map(|s| s.to_string());
+                break;
+            }
+        }
+    }
+
+    let is_newer = parse_semver_tuple(&latest_version) > parse_semver_tuple(&current_version);
+    Ok(serde_json::json!({
+        "currentVersion": current_version,
+        "latestVersion": if latest_version.is_empty() { current_version.clone() } else { latest_version },
+        "updateAvailable": is_newer && download_url.is_some(),
+        "updateMode": "in_app",
+        "releaseName": data["name"].as_str().unwrap_or(tag),
+        "releaseNotes": data["body"].as_str().unwrap_or(""),
+        "releaseUrl": data["html_url"].as_str().unwrap_or("https://github.com/Muunsz/Api-Open/releases/latest"),
+        "downloadUrl": download_url,
+        "assetName": target_asset
+    }))
+}
+
+#[tauri::command]
+async fn download_and_install_update(
+    app: tauri::AppHandle,
+    url: String,
+    file_name: Option<String>,
+) -> Result<serde_json::Value, String> {
+    if !url.starts_with("https://") && !url.starts_with("http://") {
+        return Ok(serde_json::json!({ "ok": false, "error": "Invalid update URL" }));
+    }
+
+    let default_name = if cfg!(target_os = "windows") {
+        "Api-Open-Rust-Windows.exe"
+    } else if cfg!(target_os = "macos") {
+        "Api-Open-Rust-macOS.dmg"
+    } else {
+        "Api-Open-Rust-Linux.deb"
+    };
+    let safe_name = file_name
+        .as_deref()
+        .and_then(|s| std::path::Path::new(s).file_name())
+        .and_then(|s| s.to_str())
+        .unwrap_or(default_name);
+
+    let dest_path = std::env::temp_dir().join(safe_name);
+
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(300))
+        .build()
+        .map_err(|e| format!("HTTP client error: {e}"))?;
+
+    let mut resp = client
+        .get(&url)
+        .header("User-Agent", "Api-Open-Desktop-Rust")
+        .send()
+        .await
+        .map_err(|e| format!("Download failed: {e}"))?;
+
+    if !resp.status().is_success() {
+        return Ok(serde_json::json!({
+            "ok": false,
+            "error": format!("Download failed with HTTP {}", resp.status().as_u16())
+        }));
+    }
+
+    let total_bytes = resp.content_length().unwrap_or(0);
+    let mut file = fs::File::create(&dest_path)
+        .map_err(|e| format!("Failed to create installer file: {e}"))?;
+
+    let mut received_bytes: u64 = 0;
+    let mut last_emit = Instant::now();
+
+    while let Some(chunk) = resp.chunk().await.map_err(|e| format!("Download stream error: {e}"))? {
+        file.write_all(&chunk)
+            .map_err(|e| format!("Write error: {e}"))?;
+        received_bytes += chunk.len() as u64;
+
+        if last_emit.elapsed().as_millis() >= 150 {
+            last_emit = Instant::now();
+            let percent = if total_bytes > 0 {
+                ((received_bytes as f64 / total_bytes as f64) * 100.0).min(99.0) as u64
+            } else {
+                0
+            };
+            if let Some(win) = app.get_webview_window("main") {
+                let js = format!(
+                    "window.__apiOpenDispatchUpdateProgress && window.__apiOpenDispatchUpdateProgress({{\"percent\":{},\"receivedBytes\":{},\"totalBytes\":{}}})",
+                    percent, received_bytes, total_bytes
+                );
+                let _ = win.eval(&js);
+            }
+        }
+    }
+    drop(file);
+
+    if let Some(win) = app.get_webview_window("main") {
+        let js = format!(
+            "window.__apiOpenDispatchUpdateProgress && window.__apiOpenDispatchUpdateProgress({{\"percent\":100,\"receivedBytes\":{},\"totalBytes\":{}}})",
+            received_bytes, total_bytes
+        );
+        let _ = win.eval(&js);
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        Command::new(&dest_path)
+            .spawn()
+            .map_err(|e| format!("Failed to launch installer: {e}"))?;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        Command::new("open")
+            .arg(&dest_path)
+            .spawn()
+            .map_err(|e| format!("Failed to open installer: {e}"))?;
+    }
+    #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+    {
+        Command::new("xdg-open")
+            .arg(&dest_path)
+            .spawn()
+            .map_err(|e| format!("Failed to open installer: {e}"))?;
+    }
+
+    Ok(serde_json::json!({
+        "ok": true,
+        "installing": false,
+        "filePath": dest_path.to_string_lossy()
+    }))
+}
+
 #[tauri::command]
 async fn execute_http_request(payload: HttpExecutePayload) -> Result<HttpExecuteResult, String> {
     let method = reqwest::Method::from_bytes(payload.method.trim().to_uppercase().as_bytes())
@@ -671,7 +862,9 @@ fn main() {
             window_is_maximized,
             window_start_dragging,
             open_external,
-            start_oauth_loopback
+            start_oauth_loopback,
+            check_for_updates,
+            download_and_install_update
         ])
         .run(tauri::generate_context!())
         .expect("error while running Api-Open V2 (Rust)");

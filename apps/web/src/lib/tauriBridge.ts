@@ -30,10 +30,21 @@ export function initTauriDesktopShim(): void {
   >();
   const terminalCwds = new Map<string, string>();
   const deepLinkListeners = new Set<(url: string) => void>();
+  const updateListeners = new Set<(info: any) => void>();
+  const updateProgressListeners = new Set<(progress: any) => void>();
   w.__apiOpenDispatchDeepLink = (url: string) => {
     for (const cb of deepLinkListeners) {
       try {
         cb(url);
+      } catch {
+        // ignore listener errors
+      }
+    }
+  };
+  w.__apiOpenDispatchUpdateProgress = (progress: any) => {
+    for (const cb of updateProgressListeners) {
+      try {
+        cb(progress);
       } catch {
         // ignore listener errors
       }
@@ -220,6 +231,24 @@ export function initTauriDesktopShim(): void {
     isDesktop: true,
     runtime: 'tauri-rust',
     getAppVersion: () => invoke('get_app_version'),
+    checkForUpdates: () => invoke('check_for_updates'),
+    downloadUpdate: (payload: { url: string; fileName?: string; mode?: string }) =>
+      invoke('download_and_install_update', {
+        url: payload.url,
+        fileName: payload.fileName ?? null,
+      }),
+    onUpdateAvailable: (callback: (info: any) => void) => {
+      updateListeners.add(callback);
+      return () => {
+        updateListeners.delete(callback);
+      };
+    },
+    onUpdateProgress: (callback: (progress: any) => void) => {
+      updateProgressListeners.add(callback);
+      return () => {
+        updateProgressListeners.delete(callback);
+      };
+    },
     windowMinimize: () => invoke('window_minimize'),
     windowToggleMaximize: () => invoke('window_toggle_maximize'),
     windowClose: () => invoke('window_close'),
