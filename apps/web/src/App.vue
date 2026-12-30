@@ -1698,7 +1698,7 @@ async function openEnvDialog(envId?: string) {
                     class="send-action-btn"
                     :icon="Promotion"
                     :loading="tab.loading"
-                    @click="store.sendActiveRequest"
+                    @click="store.sendActiveRequest()"
                   >
                     Send
                   </el-button>

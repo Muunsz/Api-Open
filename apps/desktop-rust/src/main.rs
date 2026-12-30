@@ -18,8 +18,10 @@ struct HttpExecutePayload {
     method: String,
     url: String,
     headers: Option<HashMap<String, String>>,
-    body: Option<String>,
+    body: Option<serde_json::Value>,
     timeout_ms: Option<u64>,
+    follow_redirects: Option<bool>,
+    verify_ssl: Option<bool>,
 }
 
 #[derive(Serialize)]
@@ -53,8 +55,16 @@ async fn execute_http_request(payload: HttpExecutePayload) -> Result<HttpExecute
         .map_err(|e| format!("Invalid HTTP method: {e}"))?;
     let timeout = std::time::Duration::from_millis(payload.timeout_ms.unwrap_or(15_000).min(60_000));
 
+    let redirect_policy = if payload.follow_redirects.unwrap_or(true) {
+        reqwest::redirect::Policy::limited(10)
+    } else {
+        reqwest::redirect::Policy::none()
+    };
+
     let client = reqwest::Client::builder()
         .timeout(timeout)
+        .redirect(redirect_policy)
+        .danger_accept_invalid_certs(!payload.verify_ssl.unwrap_or(true))
         .build()
         .map_err(|e| format!("HTTP client error: {e}"))?;
 
@@ -67,9 +77,14 @@ async fn execute_http_request(payload: HttpExecutePayload) -> Result<HttpExecute
         }
     }
     if method != reqwest::Method::GET && method != reqwest::Method::HEAD {
-        if let Some(body) = payload.body {
-            if !body.is_empty() {
-                req = req.body(body);
+        if let Some(body_val) = payload.body {
+            let body_str = match body_val {
+                serde_json::Value::String(s) => s,
+                serde_json::Value::Null => String::new(),
+                other => other.to_string(),
+            };
+            if !body_str.is_empty() {
+                req = req.body(body_str);
             }
         }
     }

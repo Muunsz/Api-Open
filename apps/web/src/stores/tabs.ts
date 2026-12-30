@@ -741,9 +741,10 @@ export const useTabsStore = defineStore('tabs', () => {
   }
 
   async function sendActiveRequest(targetTabId?: string) {
-    const tab = targetTabId
-      ? tabs.value.find((t) => t.id === targetTabId)
-      : activeTab.value;
+    const tab =
+      typeof targetTabId === 'string' && targetTabId
+        ? tabs.value.find((t) => t.id === targetTabId)
+        : activeTab.value;
     if (!tab || !tab.url.trim()) return;
 
     const ws = useWorkspaceStore();

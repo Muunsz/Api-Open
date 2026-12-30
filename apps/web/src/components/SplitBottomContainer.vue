@@ -97,9 +97,8 @@ function toggleMaximize() {
 </script>
 
 <template>
-  <Teleport to="#workspace-bottom-split-host" :disabled="!hostReady">
+  <Teleport v-if="isOpen()" to="#workspace-bottom-split-host" :disabled="!hostReady">
     <section
-      v-if="isOpen()"
       class="split-bottom-pane"
       :style="{ height: `${paneHeight}px` }"
     >

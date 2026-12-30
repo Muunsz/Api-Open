@@ -102,9 +102,8 @@ function startResize(e: MouseEvent) {
 </script>
 
 <template>
-  <Teleport to="#workspace-right-split-host" :disabled="!hostReady">
+  <Teleport v-if="isOpen()" to="#workspace-right-split-host" :disabled="!hostReady">
     <aside
-      v-if="isOpen()"
       class="inline-split-pane"
       :class="{ 'is-expanded': isExpanded }"
       :style="isExpanded ? undefined : { width: `${paneWidth}px` }"

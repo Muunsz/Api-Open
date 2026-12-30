@@ -40,13 +40,142 @@ export function initTauriDesktopShim(): void {
     }
   };
 
-  const executeRequest = (payload: {
-    method: string;
-    url: string;
-    headers?: Record<string, string>;
-    body?: string;
-    timeoutMs?: number;
-  }) => invoke('execute_http_request', { payload });
+  const executeRequest = (rawPayload: any) => {
+    let finalUrl = String(rawPayload?.url || '').trim();
+    const headers: Record<string, string> = {};
+    if (rawPayload?.headers && typeof rawPayload.headers === 'object') {
+      for (const [k, v] of Object.entries(rawPayload.headers)) {
+        if (k && v !== undefined && v !== null) {
+          headers[k] = String(v);
+        }
+      }
+    }
+
+    const hasHeader = (name: string) =>
+      Object.keys(headers).some((k) => k.toLowerCase() === name.toLowerCase());
+
+    try {
+      const target = new URL(finalUrl);
+      if (rawPayload?.queryParams && typeof rawPayload.queryParams === 'object') {
+        for (const [k, v] of Object.entries(rawPayload.queryParams)) {
+          if (k) target.searchParams.set(k, v == null ? '' : String(v));
+        }
+      }
+      if (
+        rawPayload?.auth?.type === 'apikey' &&
+        rawPayload.auth.apiKey?.addTo === 'query' &&
+        rawPayload.auth.apiKey?.key
+      ) {
+        target.searchParams.set(
+          rawPayload.auth.apiKey.key,
+          rawPayload.auth.apiKey.value || '',
+        );
+      }
+      finalUrl = target.toString();
+    } catch {
+      // keep raw URL if not yet valid
+    }
+
+    const auth = rawPayload?.auth;
+    if (auth && typeof auth === 'object') {
+      if (auth.type === 'bearer' && auth.bearer?.token && !hasHeader('authorization')) {
+        headers['Authorization'] = `Bearer ${auth.bearer.token}`;
+      } else if (auth.type === 'basic' && auth.basic && !hasHeader('authorization')) {
+        const creds = btoa(
+          unescape(
+            encodeURIComponent(
+              `${auth.basic.username || ''}:${auth.basic.password || ''}`,
+            ),
+          ),
+        );
+        headers['Authorization'] = `Basic ${creds}`;
+      } else if (
+        auth.type === 'apikey' &&
+        auth.apiKey?.addTo !== 'query' &&
+        auth.apiKey?.key &&
+        !hasHeader(auth.apiKey.key)
+      ) {
+        headers[auth.apiKey.key] = auth.apiKey.value || '';
+      } else if (auth.type === 'oauth2' && auth.oauth2?.accessToken && !hasHeader('authorization')) {
+        const prefix = auth.oauth2.headerPrefix || 'Bearer';
+        headers['Authorization'] = `${prefix} ${auth.oauth2.accessToken}`;
+      }
+    }
+
+    let bodyStr: string | undefined;
+    const rawBody = rawPayload?.body;
+    if (typeof rawBody === 'string') {
+      bodyStr = rawBody;
+    } else if (rawBody && typeof rawBody === 'object') {
+      if (rawBody.mode === 'raw') {
+        bodyStr = typeof rawBody.raw === 'string' ? rawBody.raw : '';
+        if (bodyStr && !hasHeader('content-type')) {
+          const ctMap: Record<string, string> = {
+            json: 'application/json',
+            xml: 'application/xml',
+            html: 'text/html',
+            javascript: 'application/javascript',
+            text: 'text/plain',
+          };
+          headers['Content-Type'] = ctMap[rawBody.rawType || 'json'] || 'text/plain';
+        }
+      } else if (rawBody.mode === 'graphql') {
+        let vars: unknown = undefined;
+        try {
+          if (rawBody.graphql?.variables?.trim()) {
+            vars = JSON.parse(rawBody.graphql.variables);
+          }
+        } catch {
+          vars = rawBody.graphql?.variables;
+        }
+        bodyStr = JSON.stringify({
+          query: rawBody.graphql?.query || '',
+          ...(vars !== undefined ? { variables: vars } : {}),
+        });
+        if (!hasHeader('content-type')) {
+          headers['Content-Type'] = 'application/json';
+        }
+      } else if (rawBody.mode === 'urlencoded' && Array.isArray(rawBody.urlencoded)) {
+        const params = new URLSearchParams();
+        for (const row of rawBody.urlencoded) {
+          if (row?.enabled !== false && row?.key) {
+            params.append(String(row.key), String(row.value ?? ''));
+          }
+        }
+        bodyStr = params.toString();
+        if (!hasHeader('content-type')) {
+          headers['Content-Type'] = 'application/x-www-form-urlencoded';
+        }
+      } else if (rawBody.mode === 'formdata' && Array.isArray(rawBody.formdata)) {
+        const boundary = `----ApiOpenBoundary${Date.now().toString(16)}`;
+        const parts: string[] = [];
+        for (const row of rawBody.formdata) {
+          if (row?.enabled !== false && row?.key) {
+            parts.push(
+              `--${boundary}\r\nContent-Disposition: form-data; name="${String(row.key).replace(/"/g, '\\"')}"\r\n\r\n${String(row.value ?? '')}\r\n`,
+            );
+          }
+        }
+        parts.push(`--${boundary}--\r\n`);
+        bodyStr = parts.join('');
+        if (!hasHeader('content-type')) {
+          headers['Content-Type'] = `multipart/form-data; boundary=${boundary}`;
+        }
+      }
+    }
+
+    return invoke('execute_http_request', {
+      payload: {
+        method: String(rawPayload?.method || 'GET'),
+        url: finalUrl,
+        headers,
+        body: bodyStr ?? null,
+        timeoutMs: typeof rawPayload?.timeoutMs === 'number' ? rawPayload.timeoutMs : 15000,
+        followRedirects: rawPayload?.followRedirects !== false,
+        verifySsl: rawPayload?.verifySsl !== false,
+      },
+    });
+  };
 
   const executeDbQuery = async (payload: {
     connectionUrl?: string;
