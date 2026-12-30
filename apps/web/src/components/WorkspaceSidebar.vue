@@ -1619,8 +1619,14 @@ defineExpose({
             <el-option label="DELETE" value="DELETE" />
           </el-select>
         </div>
+        <el-skeleton
+          v-if="ws.loadingData && !filteredHistory.length"
+          animated
+          :rows="6"
+          style="padding: 8px 4px"
+        />
         <el-empty
-          v-if="!filteredHistory.length"
+          v-else-if="!filteredHistory.length"
           description="No matching history"
           :image-size="54"
         />
@@ -1842,8 +1848,8 @@ defineExpose({
   padding: 0 7px;
   flex-shrink: 0;
   border-radius: 6px;
-  border: 1px solid transparent;
-  background: transparent;
+  border: 1px solid var(--ao-border);
+  background: var(--ao-surface-2);
   color: var(--ao-text-muted);
   font-size: 12px;
   font-weight: 600;
@@ -2217,6 +2223,10 @@ defineExpose({
   white-space: nowrap;
 }
 .history-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 2px;
   display: flex;
   flex-direction: column;
   gap: 6px;

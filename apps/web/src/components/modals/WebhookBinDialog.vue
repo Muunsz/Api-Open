@@ -92,11 +92,13 @@ onUnmounted(() => {
         align-items: center;
       "
     >
-      <el-tag size="small" type="success" effect="plain">Live 3s</el-tag>
-      <el-input :model-value="webhookUrl" readonly size="default" style="flex: 1; min-width: 220px" />
-      <el-button size="default" :icon="CopyDocument" @click="copyUrl">Copy URL</el-button>
-      <el-button size="default" :icon="Refresh" :loading="loading" @click="fetchEvents">Refresh</el-button>
-      <el-button size="default" type="danger" plain :icon="Delete" @click="clearEvents">Clear</el-button>
+      <el-tag size="small" type="success" effect="plain" style="flex-shrink: 0">Live 3s</el-tag>
+      <el-input :model-value="webhookUrl" readonly size="default" style="flex: 1 1 200px; min-width: 140px" />
+      <div style="display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; flex-shrink: 0">
+        <el-button size="default" :icon="CopyDocument" @click="copyUrl">Copy URL</el-button>
+        <el-button size="default" :icon="Refresh" :loading="loading" @click="fetchEvents">Refresh</el-button>
+        <el-button size="default" type="danger" plain :icon="Delete" @click="clearEvents">Clear</el-button>
+      </div>
     </div>
 
     <div

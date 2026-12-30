@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import SplitBottomContainer from './SplitBottomContainer.vue';
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
+import { Search } from '@element-plus/icons-vue';
 import { useConsoleStore } from '../stores/console';
 
 const props = defineProps<{
@@ -14,6 +15,19 @@ const emit = defineEmits<{
 const consoleStore = useConsoleStore();
 const consoleDrawerHeight = ref(280);
 const isResizingConsole = ref(false);
+const logSearch = ref('');
+const logTypeFilter = ref<'all' | 'http' | 'script' | 'error'>('all');
+
+const filteredLogs = computed(() => {
+  const q = logSearch.value.trim().toLowerCase();
+  return consoleStore.logs.filter((entry) => {
+    if (logTypeFilter.value !== 'all' && entry.type !== logTypeFilter.value) {
+      return false;
+    }
+    if (!q) return true;
+    return entry.message.toLowerCase().includes(q);
+  });
+});
 
 watch(
   () => props.visible,
@@ -65,22 +79,37 @@ function toggleConsoleDrawerMaximize() {
     @update:visible="emit('update:visible', $event)"
   >
 
-    <el-tabs>
+    <el-tabs class="console-tabs">
       <el-tab-pane :label="`Activity & HTTP (${consoleStore.logs.length})`">
         <div
           style="
             display: flex;
             justify-content: space-between;
             align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
             margin-bottom: 8px;
           "
         >
-          <el-text size="small" type="info">
-            HTTP requests, script logs, errors, and workspace activity
-          </el-text>
+          <div style="display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap">
+            <el-input
+              v-model="logSearch"
+              size="small"
+              clearable
+              :prefix-icon="Search"
+              placeholder="Filter logs..."
+              style="width: 180px"
+            />
+            <el-select v-model="logTypeFilter" size="small" style="width: 100px">
+              <el-option label="All" value="all" />
+              <el-option label="HTTP" value="http" />
+              <el-option label="Script" value="script" />
+              <el-option label="Error" value="error" />
+            </el-select>
+          </div>
           <el-button
             size="small"
-            link
+            plain
             type="danger"
             @click="consoleStore.clearLogs"
           >
@@ -88,24 +117,25 @@ function toggleConsoleDrawerMaximize() {
           </el-button>
         </div>
         <div
-          v-if="consoleStore.logs.length"
+          v-if="filteredLogs.length"
           style="
             display: flex;
             flex-direction: column;
-            gap: 4px;
-            font-family: monospace;
+            gap: 5px;
+            font-family: Consolas, Monaco, monospace;
             font-size: 12px;
           "
         >
           <div
-            v-for="entry in consoleStore.logs"
+            v-for="entry in filteredLogs"
             :key="entry.id"
             style="
               display: flex;
               gap: 8px;
               align-items: center;
-              padding: 4px 6px;
-              border-radius: 4px;
+              padding: 6px 10px;
+              border-radius: 6px;
+              border: 1px solid var(--ao-border);
               background: var(--ao-surface-2);
             "
           >

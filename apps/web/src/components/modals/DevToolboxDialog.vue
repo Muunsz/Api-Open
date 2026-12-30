@@ -1647,8 +1647,8 @@ async function handleAiBuildRequest() {
   overflow-x: hidden;
 }
 .toolbox-tabs :deep(.el-tab-pane) {
-  height: 100%;
-  min-height: 0;
+  min-height: 100%;
+  height: auto;
 }
 .tab-label {
   display: inline-flex;

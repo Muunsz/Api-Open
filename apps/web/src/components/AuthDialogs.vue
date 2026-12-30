@@ -37,6 +37,20 @@ const resendingVerification = ref(false);
 const checkingVerification = ref(false);
 
 watch(
+  () => ws.isAuthenticated,
+  (authed) => {
+    if (authed) {
+      emit("update:authVisible", false);
+      resetModalVisible.value = false;
+      ws.needsEmailVerification = false;
+      authPassword.value = "";
+      pendingLoginPassword.value = "";
+    }
+  },
+  { immediate: true },
+);
+
+watch(
   () => ws.needsPasswordSetup,
   (val) => {
     if (val) emit("update:passwordVisible", true);

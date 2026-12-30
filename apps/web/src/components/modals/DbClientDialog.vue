@@ -769,6 +769,16 @@ function exportResultsCsv() {
   border: 1px solid var(--ao-border);
   border-radius: 8px;
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.db-editor-box :deep(.ao-code-editor) {
+  height: 100%;
+  border: none;
+  border-radius: 0;
+}
+.db-editor-box :deep(.ao-code-textarea) {
+  resize: none;
 }
 .db-split-resizer {
   height: 8px;

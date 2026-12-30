@@ -484,7 +484,7 @@ function handleCheckUpdatesClick() {
             </div>
           </div>
 
-          <el-form label-position="top" size="small">
+          <el-form label-position="top" size="default" class="settings-card">
             <el-form-item label="Display Name">
               <el-input v-model="profileName" placeholder="Your name" />
             </el-form-item>
@@ -508,12 +508,12 @@ function handleCheckUpdatesClick() {
             <el-input
               v-model="newPassword"
               type="password"
-              size="small"
+              size="default"
               placeholder="New password (min 6 chars)"
               show-password
             />
             <el-button
-              size="small"
+              size="default"
               :loading="savingPassword"
               @click="handleChangePassword"
             >
@@ -526,11 +526,11 @@ function handleCheckUpdatesClick() {
             <el-input
               v-model="newEmail"
               type="email"
-              size="small"
+              size="default"
               placeholder="new-email@example.com"
             />
             <el-button
-              size="small"
+              size="default"
               :loading="savingEmail"
               @click="handleChangeEmail"
             >
@@ -737,8 +737,18 @@ function handleCheckUpdatesClick() {
 .profile-preview {
   display: flex;
   align-items: center;
-  gap: 12px;
-  margin-bottom: 16px;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--ao-border);
+  background: var(--ao-surface-2);
+  margin-bottom: 14px;
+}
+.settings-card {
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--ao-border);
+  background: var(--ao-surface-2);
 }
 .accent-swatches {
   display: flex;

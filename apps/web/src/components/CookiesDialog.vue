@@ -40,25 +40,35 @@ function handleAddCookie(domain: string) {
     :initial-height="280"
     @update:visible="emit('update:visible', $event)"
   >
-    <div class="cookie-add-domain">
-      <el-input
-        v-model="newDomain"
-        size="small"
-        placeholder="New domain name (e.g. api.example.com)"
-        @keyup.enter="handleAddDomain"
-      />
-      <el-button size="small" type="primary" @click="handleAddDomain">
-        Add
-      </el-button>
-    </div>
+    <div style="height: 100%; display: flex; flex-direction: column; gap: 10px; min-height: 0">
+      <div class="cookie-add-domain">
+        <el-input
+          v-model="newDomain"
+          size="default"
+          placeholder="New domain name (e.g. api.example.com)"
+          @keyup.enter="handleAddDomain"
+        />
+        <el-button size="default" type="primary" @click="handleAddDomain">
+          Add
+        </el-button>
+      </div>
 
-    <el-empty
-      v-if="!cookieStore.domains.length"
-      description="No cookies stored yet"
-      :image-size="54"
-    />
+      <div
+        v-if="!cookieStore.domains.length"
+        style="
+          flex: 1;
+          min-height: 110px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          border: 1px dashed var(--ao-border);
+          border-radius: 10px;
+        "
+      >
+        <el-empty description="No cookies stored yet" :image-size="48" />
+      </div>
 
-    <div v-else class="cookie-domains-list">
+      <div v-else class="cookie-domains-list" style="flex: 1; min-height: 0; overflow-y: auto">
       <div
         v-for="jar in cookieStore.domains"
         :key="jar.domain"
@@ -113,6 +123,7 @@ function handleAddCookie(domain: string) {
           </el-button>
         </div>
       </div>
+    </div>
     </div>
 
     <template #footer>

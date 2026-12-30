@@ -13,7 +13,17 @@ const emit = defineEmits<{
 }>();
 
 function openGithub() {
-  window.open('https://github.com/Muunsz/Api-Open', '_blank', 'noopener');
+  const url = 'https://github.com/Muunsz/Api-Open';
+  const bridge = (
+    window as unknown as {
+      apiOpenDesktop?: { openExternal?: (u: string) => Promise<boolean> };
+    }
+  ).apiOpenDesktop;
+  if (bridge?.openExternal) {
+    void bridge.openExternal(url);
+    return;
+  }
+  window.open(url, '_blank', 'noopener');
 }
 </script>
 
@@ -64,24 +74,27 @@ function openGithub() {
 .support-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
 }
 .support-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   width: 100%;
   text-align: left;
-  padding: 10px 12px;
-  border-radius: 8px;
+  padding: 14px 16px;
+  border-radius: 10px;
   border: 1px solid var(--ao-border);
-  background: var(--ao-surface-elevated);
+  background: var(--ao-surface-2);
   color: var(--ao-text);
   cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
 }
 .support-item:hover {
   background: var(--ao-hover);
-  border-color: var(--ao-accent);
+  border-color: var(--el-color-primary);
+  transform: translateY(-1px);
 }
 .support-title {
   font-weight: 600;

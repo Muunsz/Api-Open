@@ -214,6 +214,16 @@ function generateMockAndOpen(rawSchema: string, name: string) {
   border: 1px solid var(--ao-border);
   border-radius: 8px;
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.schema-editor-box :deep(.ao-code-editor) {
+  height: 100%;
+  border: none;
+  border-radius: 0;
+}
+.schema-editor-box :deep(.ao-code-textarea) {
+  resize: none;
 }
 .schema-split-resizer {
   height: 8px;

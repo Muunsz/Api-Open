@@ -71,8 +71,8 @@ async function restore(id: string) {
       <el-empty description="Trash is empty" :image-size="56" />
     </div>
 
-    <div v-else style="flex: 1; min-height: 0; overflow: hidden">
-      <el-table :data="ws.trashItems" size="default" border height="100%">
+    <div v-else style="flex: 1; min-height: 0; overflow: auto">
+      <el-table :data="ws.trashItems" size="default" border style="width: 100%">
         <el-table-column label="Type" width="120">
           <template #default="{ row }">
             <el-tag size="small" effect="plain">{{ row.kind }}</el-tag>

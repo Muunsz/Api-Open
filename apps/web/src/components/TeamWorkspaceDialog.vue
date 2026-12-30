@@ -201,42 +201,44 @@ async function handleInviteMember() {
   >
     <el-tabs v-model="activeTab">
       <el-tab-pane label="Members & Roles" name="members">
-        <div class="env-create-row">
-          <el-input
-            v-model="newTeamName"
-            size="small"
-            placeholder="New team workspace name"
-            style="max-width: 240px"
-          />
-          <el-button size="small" type="primary" @click="handleCreateTeam">
-            Create Team Workspace
-          </el-button>
+        <div class="team-card">
+          <div class="env-create-row">
+            <el-input
+              v-model="newTeamName"
+              size="default"
+              placeholder="New team workspace name"
+              style="flex: 1; min-width: 180px; max-width: 280px"
+            />
+            <el-button size="default" type="primary" @click="handleCreateTeam">
+              Create Team Workspace
+            </el-button>
+          </div>
+
+          <el-divider>Invite Member to Current Workspace</el-divider>
+          <div class="env-create-row" style="margin-bottom: 0">
+            <el-input
+              v-model="inviteEmail"
+              size="default"
+              placeholder="teammate@example.com"
+              style="flex: 1; min-width: 180px; max-width: 280px"
+            />
+            <el-select v-model="inviteRole" size="default" style="width: 120px">
+              <el-option label="Editor" value="EDITOR" />
+              <el-option label="Viewer" value="VIEWER" />
+              <el-option label="Owner" value="OWNER" />
+            </el-select>
+            <el-button
+              size="default"
+              type="primary"
+              :loading="inviting"
+              @click="handleInviteMember"
+            >
+              Send Invite
+            </el-button>
+          </div>
         </div>
 
-        <el-divider>Invite Member to Current Workspace</el-divider>
-        <div class="env-create-row">
-          <el-input
-            v-model="inviteEmail"
-            size="small"
-            placeholder="teammate@example.com"
-            style="max-width: 240px"
-          />
-          <el-select v-model="inviteRole" size="small" style="width: 110px">
-            <el-option label="Editor" value="EDITOR" />
-            <el-option label="Viewer" value="VIEWER" />
-            <el-option label="Owner" value="OWNER" />
-          </el-select>
-          <el-button
-            size="small"
-            type="primary"
-            :loading="inviting"
-            @click="handleInviteMember"
-          >
-            Send Invite
-          </el-button>
-        </div>
-
-        <el-table :data="ws.members" size="small" border>
+        <el-table :data="ws.members" size="default" border style="width: 100%">
           <el-table-column label="Email" prop="user.email" />
           <el-table-column label="Role" width="130">
             <template #default="{ row }">
@@ -378,6 +380,13 @@ async function handleInviteMember() {
 </template>
 
 <style scoped>
+.team-card {
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--ao-border);
+  background: var(--ao-surface-2);
+  margin-bottom: 12px;
+}
 .env-create-row {
   display: flex;
   gap: 8px;

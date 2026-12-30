@@ -148,36 +148,60 @@ async function runFlow() {
     subtitle="Build multi-step request chains with conditions and delays"
     @update:visible="emit('update:visible', $event)"
   >
-    <div class="modal-toolbar" style="margin-bottom: 12px">
-      <el-button size="small" :icon="Plus" @click="addStep('request')">
-        + Request Node
-      </el-button>
-      <el-button size="small" :icon="Plus" @click="addStep('condition')">
-        + Condition Node
-      </el-button>
-      <el-button size="small" :icon="Plus" @click="addStep('delay')">
-        + Delay Node
-      </el-button>
-      <el-button
-        size="small"
-        type="primary"
-        :icon="VideoPlay"
-        :loading="running"
-        :disabled="!steps.length"
-        style="margin-left: auto"
-        @click="runFlow"
+    <div style="height: 100%; display: flex; flex-direction: column; gap: 12px; min-height: 0">
+      <div
+        class="modal-toolbar"
+        style="
+          padding: 10px 14px;
+          border-radius: 10px;
+          border: 1px solid var(--ao-border);
+          background: var(--ao-surface-2);
+          margin-bottom: 0;
+          flex-shrink: 0;
+        "
       >
-        Run Flow
-      </el-button>
-    </div>
+        <el-button size="default" :icon="Plus" @click="addStep('request')">
+          Request Node
+        </el-button>
+        <el-button size="default" :icon="Plus" @click="addStep('condition')">
+          Condition Node
+        </el-button>
+        <el-button size="default" :icon="Plus" @click="addStep('delay')">
+          Delay Node
+        </el-button>
+        <el-button
+          size="default"
+          type="primary"
+          :icon="VideoPlay"
+          :loading="running"
+          :disabled="!steps.length"
+          style="margin-left: auto"
+          @click="runFlow"
+        >
+          Run Flow
+        </el-button>
+      </div>
 
-    <el-empty
-      v-if="!steps.length"
-      description="Add Request, Condition, or Delay nodes to chain API workflows"
-      :image-size="52"
-    />
+      <div
+        v-if="!steps.length"
+        style="
+          flex: 1;
+          min-height: 180px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          border: 1px dashed var(--ao-border);
+          border-radius: 10px;
+          padding: 24px;
+        "
+      >
+        <el-empty
+          description="Add Request, Condition, or Delay nodes to chain API workflows"
+          :image-size="56"
+        />
+      </div>
 
-    <div v-else style="display: flex; flex-direction: column; gap: 10px; max-height: 440px; overflow-y: auto">
+      <div v-else style="flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; overflow-y: auto">
       <div
         v-for="(step, idx) in steps"
         :key="step.id"
@@ -256,6 +280,7 @@ async function runFlow() {
           <span style="margin-left: 8px; font-size: 12px">ms</span>
         </div>
       </div>
+    </div>
     </div>
   </InlinePageContainer>
 </template>

@@ -1961,7 +1961,7 @@ async function openEnvDialog(envId?: string) {
     <SupportDialog
       v-model:visible="supportDialogVisible"
       @open-shortcuts="shortcutsDialogVisible = true"
-      @open-team="ElMessage.info('Invite team members via Workspace settings')"
+      @open-team="ws.isAuthenticated ? (teamDialogVisible = true) : (authDialogVisible = true)"
     />
 
     <WorkspaceModals

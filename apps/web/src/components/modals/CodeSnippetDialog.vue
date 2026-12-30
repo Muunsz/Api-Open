@@ -34,25 +34,37 @@ async function copyGeneratedCode() {
     subtitle="Copy ready-to-use HTTP client snippets for your active request"
     @update:visible="emit('update:visible', $event)"
   >
-    <div class="modal-toolbar">
-      <el-select v-model="snippetLang" size="small" style="width: 200px">
-        <el-option label="cURL" value="curl" />
-        <el-option label="JavaScript (fetch)" value="fetch" />
-        <el-option label="Axios" value="axios" />
-        <el-option label="Go (net/http)" value="go" />
-        <el-option label="Python (requests)" value="python" />
-        <el-option label="PHP (cURL)" value="php" />
-        <el-option label="Java (OkHttp)" value="java" />
-        <el-option label="C# (HttpClient)" value="csharp" />
-        <el-option label="Ruby (Net::HTTP)" value="ruby" />
-        <el-option label="Rust (reqwest)" value="rust" />
-        <el-option label="HTTPie" value="httpie" />
-        <el-option label="PowerShell" value="powershell" />
-      </el-select>
-      <el-button size="small" type="primary" @click="copyGeneratedCode">
-        Copy Code
-      </el-button>
+    <div style="height: 100%; display: flex; flex-direction: column; gap: 12px; min-height: 0">
+      <div
+        class="modal-toolbar"
+        style="
+          padding: 10px 14px;
+          border-radius: 10px;
+          border: 1px solid var(--ao-border);
+          background: var(--ao-surface-2);
+          margin-bottom: 0;
+          flex-shrink: 0;
+        "
+      >
+        <el-select v-model="snippetLang" size="default" style="width: 220px">
+          <el-option label="cURL" value="curl" />
+          <el-option label="JavaScript (fetch)" value="fetch" />
+          <el-option label="Axios" value="axios" />
+          <el-option label="Go (net/http)" value="go" />
+          <el-option label="Python (requests)" value="python" />
+          <el-option label="PHP (cURL)" value="php" />
+          <el-option label="Java (OkHttp)" value="java" />
+          <el-option label="C# (HttpClient)" value="csharp" />
+          <el-option label="Ruby (Net::HTTP)" value="ruby" />
+          <el-option label="Rust (reqwest)" value="rust" />
+          <el-option label="HTTPie" value="httpie" />
+          <el-option label="PowerShell" value="powershell" />
+        </el-select>
+        <el-button size="default" type="primary" @click="copyGeneratedCode">
+          Copy Code
+        </el-button>
+      </div>
+      <pre class="modal-code-pre" style="flex: 1; min-height: 0; margin: 0; max-height: none; overflow: auto">{{ generatedCode }}</pre>
     </div>
-    <pre class="modal-code-pre">{{ generatedCode }}</pre>
   </InlinePageContainer>
 </template>
