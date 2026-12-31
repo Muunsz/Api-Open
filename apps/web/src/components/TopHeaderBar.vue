@@ -717,14 +717,14 @@ async function handleDeleteWorkspaceOption(id: string, name: string) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px;
+  flex-wrap: nowrap;
+  gap: 8px;
   background: color-mix(in srgb, var(--ao-surface) 92%, transparent);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--ao-border);
-  padding: 8px 16px;
-  min-height: 58px;
+  padding: 6px 14px;
+  min-height: 54px;
 }
 .top-bar-draggable {
   border-radius: 10px;
@@ -744,7 +744,8 @@ async function handleDeleteWorkspaceOption(id: string, name: string) {
 .top-left {
   display: flex;
   align-items: center;
-  gap: 12px;
+  flex-shrink: 0;
+  gap: 10px;
 }
 .mobile-menu-btn {
   display: none;
@@ -1116,7 +1117,7 @@ async function handleDeleteWorkspaceOption(id: string, name: string) {
   margin-top: 4px;
   word-break: break-word;
 }
-@media (max-width: 1120px) {
+@media (max-width: 1180px) {
   .user-name-text,
   .user-caret {
     display: none;
@@ -1128,22 +1129,9 @@ async function handleDeleteWorkspaceOption(id: string, name: string) {
     gap: 0;
     justify-content: center;
   }
-  .top-pill-text {
-    max-width: 120px;
-  }
-  .kbd-key {
-    display: none;
-  }
-}
-@media (max-width: 900px) {
-  .mobile-menu-btn {
-    display: inline-flex;
-  }
-  .top-select {
-    width: 110px;
-  }
   .top-search-group {
     flex: 0 0 auto;
+    gap: 6px;
   }
   .top-search-bar {
     width: 30px;
@@ -1151,15 +1139,54 @@ async function handleDeleteWorkspaceOption(id: string, name: string) {
     padding: 0;
     justify-content: center;
   }
-  .top-search-placeholder {
+  .top-search-placeholder,
+  .kbd-key {
     display: none;
   }
   .top-pill-text {
-    max-width: 95px;
+    max-width: 120px;
   }
 }
-@media (max-width: 640px) {
+@media (max-width: 960px) {
+  .mobile-menu-btn {
+    display: inline-flex;
+  }
+  .brand-full-logo {
+    width: 108px;
+    height: 34px;
+  }
+  .top-left {
+    gap: 6px;
+  }
+  .top-actions {
+    gap: 5px;
+  }
+  .proto-seg-btn {
+    padding: 0 7px;
+    font-size: 11.5px;
+  }
+  .desktop-version-dot {
+    padding: 0 7px;
+    font-size: 10.5px;
+  }
+  .top-select {
+    width: 100px;
+  }
+  .top-pill-text {
+    max-width: 85px;
+  }
+}
+@media (max-width: 760px) {
+  .desktop-version-dot {
+    display: none;
+  }
+  .top-pill-text {
+    max-width: 64px;
+  }
+}
+@media (max-width: 560px) {
   .top-bar {
+    flex-wrap: wrap;
     padding: 8px 12px;
   }
   .top-actions {
