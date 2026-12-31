@@ -4,7 +4,6 @@ const {
   Menu,
   dialog,
   ipcMain,
-  nativeTheme,
   safeStorage,
   shell,
 } = require('electron');
@@ -558,20 +557,6 @@ function createWindow() {
   }
 
   win.on('close', () => saveWindowState(win));
-
-  ipcMain.removeHandler('api-open:window-snap');
-  ipcMain.handle('api-open:window-snap', (_e, { xRatio, yRatio, wRatio, hRatio }) => {
-    const { screen } = require('electron');
-    const work = screen.getDisplayMatching(win.getBounds()).workArea;
-    if (win.isMaximized()) win.unmaximize();
-    win.setBounds({
-      x: Math.round(work.x + work.width * Number(xRatio || 0)),
-      y: Math.round(work.y + work.height * Number(yRatio || 0)),
-      width: Math.max(320, Math.round(work.width * Number(wRatio || 0.5))),
-      height: Math.max(240, Math.round(work.height * Number(hRatio || 1))),
-    });
-    return true;
-  });
 
   win.webContents.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown') return;

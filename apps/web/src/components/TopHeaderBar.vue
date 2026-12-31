@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, ref } from "vue";
 import {
   ArrowDown,
   Bell,
@@ -19,7 +19,6 @@ import { resolveImageProxyUrl } from "../services/proxyService";
 import { useConsoleStore } from "../stores/console";
 import { useSettingsStore } from "../stores/settings";
 import { useWorkspaceStore } from "../stores/workspace";
-import { modKeyLabel } from "../utils/platform";
 import type { ClientProtocol, NotificationTab } from "../types/app";
 
 defineProps<{
@@ -76,87 +75,12 @@ const desktopBridge = (
       windowClose?: () => Promise<void>;
       windowIsMaximized?: () => Promise<boolean>;
       windowStartDragging?: () => Promise<void>;
-      windowSnap?: (x: number, y: number, w: number, h: number) => Promise<void>;
-      hasNativeWindowControls?: boolean;
-      setTitleBarTheme?: (theme: 'light' | 'dark') => Promise<void>;
     };
   }
 ).apiOpenDesktop;
 const isDesktopApp = Boolean(desktopBridge?.isDesktop);
-const hasNativeWindowControls = Boolean(desktopBridge?.hasNativeWindowControls);
-const isWideScreen = computed(() =>
-  typeof window === 'undefined' ? true : window.screen.availWidth >= 1280,
-);
-
-watch(
-  () => settings.effectiveTheme,
-  (theme: 'light' | 'dark') => {
-    desktopBridge?.setTitleBarTheme?.(theme)?.catch(() => undefined);
-  },
-  { immediate: true },
-);
 const desktopAppVersion = ref("1.2.0");
 const isWindowMaximized = ref(false);
-const snapMenuVisible = ref(false);
-const maxWrapRef = ref<HTMLElement | null>(null);
-const snapPopoverPos = ref({ top: 44, right: 44 });
-let snapHideTimer: ReturnType<typeof setTimeout> | null = null;
-let snapOpenTimer: ReturnType<typeof setTimeout> | null = null;
-
-function cancelSnapTimers() {
-  if (snapHideTimer) {
-    clearTimeout(snapHideTimer);
-    snapHideTimer = null;
-  }
-  if (snapOpenTimer) {
-    clearTimeout(snapOpenTimer);
-    snapOpenTimer = null;
-  }
-}
-
-function scheduleOpenSnapMenu() {
-  if (snapHideTimer) {
-    clearTimeout(snapHideTimer);
-    snapHideTimer = null;
-  }
-  if (snapMenuVisible.value || snapOpenTimer) return;
-  snapOpenTimer = setTimeout(() => {
-    snapOpenTimer = null;
-    if (maxWrapRef.value) {
-      const rect = maxWrapRef.value.getBoundingClientRect();
-      snapPopoverPos.value = {
-        top: Math.round(rect.bottom + 6),
-        right: Math.max(8, Math.round(window.innerWidth - rect.right - 26)),
-      };
-    }
-    snapMenuVisible.value = true;
-  }, 450);
-}
-
-function keepSnapMenuOpen() {
-  if (snapHideTimer) {
-    clearTimeout(snapHideTimer);
-    snapHideTimer = null;
-  }
-}
-
-function scheduleCloseSnapMenu() {
-  if (snapOpenTimer) {
-    clearTimeout(snapOpenTimer);
-    snapOpenTimer = null;
-  }
-  if (snapHideTimer) clearTimeout(snapHideTimer);
-  snapHideTimer = setTimeout(() => {
-    snapMenuVisible.value = false;
-  }, 180);
-}
-
-async function applyWindowSnap(x: number, y: number, w: number, h: number) {
-  cancelSnapTimers();
-  snapMenuVisible.value = false;
-  await desktopBridge?.windowSnap?.(x, y, w, h).catch(() => undefined);
-  isWindowMaximized.value = false;
-}
 
 async function syncWindowMaximized() {
   if (!isDesktopApp || !desktopBridge?.windowIsMaximized) return;
@@ -403,10 +327,7 @@ async function handleDeleteWorkspaceOption(id: string, name: string) {
   <el-header
     height="auto"
     class="top-bar"
-    :class="{
-      'is-desktop-frameless': isDesktopApp,
-      'has-native-controls': hasNativeWindowControls,
-    }"
+    :class="{ 'is-desktop-frameless': isDesktopApp }"
     @mousedown="onTopBarMouseDown"
     @dblclick="onTopBarDblClick"
   >
@@ -479,12 +400,12 @@ async function handleDeleteWorkspaceOption(id: string, name: string) {
       <button
         type="button"
         class="top-search-bar"
-        :title="`Search API (${modKeyLabel}+K)`"
+        title="Search API (Ctrl+K)"
         @click="emit('open-search')"
       >
         <el-icon><Search /></el-icon>
         <span class="top-search-placeholder">Search API...</span>
-        <kbd class="kbd-key">{{ modKeyLabel }}+K</kbd>
+        <kbd class="kbd-key">Ctrl+K</kbd>
       </button>
       <el-button
         v-if="!isDesktopApp"
@@ -761,57 +682,20 @@ async function handleDeleteWorkspaceOption(id: string, name: string) {
             <path d="M2 6h8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
           </svg>
         </button>
-        <div
-          ref="maxWrapRef"
-          class="win-max-wrap"
-          @mouseenter="scheduleOpenSnapMenu"
-          @mouseleave="scheduleCloseSnapMenu"
+        <button
+          type="button"
+          class="win-ctrl-btn"
+          :title="isWindowMaximized ? 'Restore' : 'Maximize'"
+          :aria-label="isWindowMaximized ? 'Restore' : 'Maximize'"
+          @click="handleWindowToggleMaximize"
         >
-          <button
-            type="button"
-            class="win-ctrl-btn"
-            :title="isWindowMaximized ? 'Restore' : 'Maximize (Hover for Snap Layouts)'"
-            :aria-label="isWindowMaximized ? 'Restore' : 'Maximize'"
-            @click="cancelSnapTimers(); snapMenuVisible = false; handleWindowToggleMaximize()"
-          >
-            <svg v-if="!isWindowMaximized" width="11" height="11" viewBox="0 0 12 12" fill="none">
-              <rect x="2.2" y="2.2" width="7.6" height="7.6" rx="1" stroke="currentColor" stroke-width="1.2" />
-            </svg>
-            <svg v-else width="11" height="11" viewBox="0 0 12 12" fill="none">
-              <path d="M3.5 4V2.5h6v6H8M2.5 4h6v6h-6V4z" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" />
-            </svg>
-          </button>
-          <Teleport to="body">
-            <div
-              v-if="snapMenuVisible"
-              class="win-snap-popover"
-              :style="{ top: `${snapPopoverPos.top}px`, right: `${snapPopoverPos.right}px` }"
-              @mouseenter="keepSnapMenuOpen"
-              @mouseleave="scheduleCloseSnapMenu"
-              @mousedown.stop
-            >
-              <div class="snap-group" title="50% / 50%">
-                <button type="button" class="snap-zone" style="grid-column:1;grid-row:1/span 2" title="Left Half" @click="applyWindowSnap(0, 0, 0.5, 1)" />
-                <button type="button" class="snap-zone" style="grid-column:2;grid-row:1/span 2" title="Right Half" @click="applyWindowSnap(0.5, 0, 0.5, 1)" />
-              </div>
-              <div v-if="isWideScreen" class="snap-group" title="66% / 34%">
-                <button type="button" class="snap-zone" style="grid-column:1/span 2;grid-row:1/span 2" title="Left 2/3" @click="applyWindowSnap(0, 0, 0.667, 1)" />
-                <button type="button" class="snap-zone" style="grid-column:3;grid-row:1/span 2" title="Right 1/3" @click="applyWindowSnap(0.667, 0, 0.333, 1)" />
-              </div>
-              <div class="snap-group" title="Left Half + 2 Right Quarters">
-                <button type="button" class="snap-zone" style="grid-column:1;grid-row:1/span 2" title="Left Half" @click="applyWindowSnap(0, 0, 0.5, 1)" />
-                <button type="button" class="snap-zone" style="grid-column:2;grid-row:1" title="Top Right" @click="applyWindowSnap(0.5, 0, 0.5, 0.5)" />
-                <button type="button" class="snap-zone" style="grid-column:2;grid-row:2" title="Bottom Right" @click="applyWindowSnap(0.5, 0.5, 0.5, 0.5)" />
-              </div>
-              <div class="snap-group" title="4 Quarters">
-                <button type="button" class="snap-zone" style="grid-column:1;grid-row:1" title="Top Left" @click="applyWindowSnap(0, 0, 0.5, 0.5)" />
-                <button type="button" class="snap-zone" style="grid-column:2;grid-row:1" title="Top Right" @click="applyWindowSnap(0.5, 0, 0.5, 0.5)" />
-                <button type="button" class="snap-zone" style="grid-column:1;grid-row:2" title="Bottom Left" @click="applyWindowSnap(0, 0.5, 0.5, 0.5)" />
-                <button type="button" class="snap-zone" style="grid-column:2;grid-row:2" title="Bottom Right" @click="applyWindowSnap(0.5, 0.5, 0.5, 0.5)" />
-              </div>
-            </div>
-          </Teleport>
-        </div>
+          <svg v-if="!isWindowMaximized" width="11" height="11" viewBox="0 0 12 12" fill="none">
+            <rect x="2.2" y="2.2" width="7.6" height="7.6" rx="1" stroke="currentColor" stroke-width="1.2" />
+          </svg>
+          <svg v-else width="11" height="11" viewBox="0 0 12 12" fill="none">
+            <path d="M3.5 4V2.5h6v6H8M2.5 4h6v6h-6V4z" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" />
+          </svg>
+        </button>
         <button
           type="button"
           class="win-ctrl-btn win-ctrl-close"
@@ -1397,45 +1281,6 @@ async function handleDeleteWorkspaceOption(id: string, name: string) {
 .top-bar.is-desktop-frameless .user-btn,
 .top-bar.is-desktop-frameless .window-controls {
   -webkit-app-region: no-drag;
-}
-.win-max-wrap {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-}
-.win-snap-popover {
-  position: fixed;
-  z-index: 9999;
-  display: grid;
-  grid-template-columns: repeat(2, 68px);
-  gap: 8px;
-  padding: 10px;
-  border-radius: 10px;
-  border: 1px solid var(--ao-border);
-  background: var(--ao-surface-elevated);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
-}
-.snap-group {
-  display: grid;
-  grid-auto-columns: 1fr;
-  grid-auto-rows: 1fr;
-  gap: 3px;
-  height: 42px;
-  padding: 3px;
-  border-radius: 6px;
-  background: var(--ao-surface-2);
-}
-.snap-zone {
-  border: 1px solid var(--ao-border);
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--ao-text) 12%, transparent);
-  cursor: pointer;
-  padding: 0;
-  transition: background-color 0.12s, border-color 0.12s;
-}
-.snap-zone:hover {
-  background: var(--el-color-primary);
-  border-color: var(--el-color-primary);
 }
 .window-controls {
   display: inline-flex;

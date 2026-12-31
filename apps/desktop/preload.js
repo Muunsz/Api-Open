@@ -5,9 +5,6 @@ contextBridge.exposeInMainWorld('apiOpenDesktop', {
   versions: process.versions,
   isDesktop: true,
   runtime: 'electron',
-  hasNativeWindowControls: false,
-  windowSnap: (xRatio, yRatio, wRatio, hRatio) =>
-    ipcRenderer.invoke('api-open:window-snap', { xRatio, yRatio, wRatio, hRatio }),
   executeRequest: (payload) =>
     ipcRenderer.invoke('api-open:execute-request', payload),
   saveFile: (options) => ipcRenderer.invoke('api-open:save-file', options),
@@ -17,7 +14,6 @@ contextBridge.exposeInMainWorld('apiOpenDesktop', {
   windowToggleMaximize: () => ipcRenderer.invoke('api-open:window-toggle-maximize'),
   windowClose: () => ipcRenderer.invoke('api-open:window-close'),
   windowIsMaximized: () => ipcRenderer.invoke('api-open:window-is-maximized'),
-  setTitleBarTheme: (theme) => ipcRenderer.invoke('api-open:set-titlebar-theme', theme),
   startOAuthLoopback: () => ipcRenderer.invoke('api-open:oauth-start'),
   openExternal: (url) => ipcRenderer.invoke('api-open:open-external', url),
   checkForUpdates: () => ipcRenderer.invoke('api-open:check-updates'),
