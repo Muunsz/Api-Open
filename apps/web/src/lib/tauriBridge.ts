@@ -360,9 +360,18 @@ export function initTauriDesktopShim(): void {
     }
   };
 
+  const ua = `${navigator.platform || ''} ${navigator.userAgent || ''}`.toLowerCase();
+  const detectedPlatform = ua.includes('mac') || ua.includes('darwin')
+    ? 'darwin'
+    : ua.includes('linux')
+      ? 'linux'
+      : 'win32';
+
   w.apiOpenDesktop = {
     isDesktop: true,
     runtime: 'tauri-rust',
+    platform: detectedPlatform,
+    hasNativeWindowControls: false,
     getAppVersion: () => invoke('get_app_version'),
     checkForUpdates: () => invoke('check_for_updates'),
     downloadUpdate: (payload: { url: string; fileName?: string; mode?: string }) =>
@@ -387,6 +396,8 @@ export function initTauriDesktopShim(): void {
     windowClose: () => invoke('window_close'),
     windowIsMaximized: () => invoke('window_is_maximized'),
     windowStartDragging: () => invoke('window_start_dragging'),
+    windowSnap: (xRatio: number, yRatio: number, wRatio: number, hRatio: number) =>
+      invoke('window_snap', { xRatio, yRatio, wRatio, hRatio }),
     openExternal: (url: string) => invoke('open_external', { url }),
     startOAuthLoopback: () => invoke('start_oauth_loopback'),
     onDeepLink: (callback: (url: string) => void) => {

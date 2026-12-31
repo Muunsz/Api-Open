@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { modKeyLabel } from './utils/platform';
 import type { HttpMethod } from '@api-open/shared';
 import { Close, FolderChecked, House, Key, Odometer, Promotion } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
@@ -1744,7 +1745,7 @@ async function openEnvDialog(envId?: string) {
                     :icon="FolderChecked"
                     :loading="savingRequest"
                     :disabled="!ws.canEdit"
-                    :title="ws.canEdit ? 'Save Request (Ctrl+S)' : 'Viewer role cannot edit'"
+                    :title="ws.canEdit ? `Save Request (${modKeyLabel}+S)` : 'Viewer role cannot edit'"
                     @click="handleSaveClick"
                   >
                     Save

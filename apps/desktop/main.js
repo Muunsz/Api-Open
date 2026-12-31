@@ -4,6 +4,7 @@ const {
   Menu,
   dialog,
   ipcMain,
+  nativeTheme,
   safeStorage,
   shell,
 } = require('electron');
@@ -539,7 +540,16 @@ function createWindow() {
     minWidth: 960,
     minHeight: 640,
     title: 'Api-Open',
-    frame: false,
+    ...(process.platform === 'win32'
+      ? {
+          titleBarStyle: 'hidden',
+          titleBarOverlay: {
+            color: '#00000000',
+            symbolColor: nativeTheme.shouldUseDarkColors ? '#e2e8f0' : '#1e293b',
+            height: 54,
+          },
+        }
+      : { frame: false }),
     ...(appIcon ? { icon: appIcon } : {}),
     autoHideMenuBar: true,
     webPreferences: {
@@ -557,6 +567,25 @@ function createWindow() {
   }
 
   win.on('close', () => saveWindowState(win));
+
+  if (process.platform === 'win32' && typeof win.setTitleBarOverlay === 'function') {
+    const syncOverlayTheme = (isDark) => {
+      try {
+        win.setTitleBarOverlay({
+          color: '#00000000',
+          symbolColor: isDark ? '#e2e8f0' : '#1e293b',
+          height: 54,
+        });
+      } catch {
+        // ignore if unsupported
+      }
+    };
+    nativeTheme.on('updated', () => syncOverlayTheme(nativeTheme.shouldUseDarkColors));
+    ipcMain.removeHandler('api-open:set-titlebar-theme');
+    ipcMain.handle('api-open:set-titlebar-theme', (_e, theme) => {
+      syncOverlayTheme(theme === 'dark');
+    });
+  }
 
   win.webContents.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown') return;

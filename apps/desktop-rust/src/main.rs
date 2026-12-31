@@ -947,6 +947,29 @@ fn window_start_dragging(window: tauri::Window) {
 }
 
 #[tauri::command]
+fn window_snap(
+    window: tauri::Window,
+    x_ratio: f64,
+    y_ratio: f64,
+    w_ratio: f64,
+    h_ratio: f64,
+) -> Result<(), String> {
+    let monitor = window
+        .current_monitor()
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "No monitor found".to_string())?;
+    let work = monitor.work_area();
+    let _ = window.unmaximize();
+    let x = work.position.x + (work.size.width as f64 * x_ratio).round() as i32;
+    let y = work.position.y + (work.size.height as f64 * y_ratio).round() as i32;
+    let w = (work.size.width as f64 * w_ratio).round().max(320.0) as u32;
+    let h = (work.size.height as f64 * h_ratio).round().max(240.0) as u32;
+    let _ = window.set_position(tauri::Position::Physical(tauri::PhysicalPosition::new(x, y)));
+    let _ = window.set_size(tauri::Size::Physical(tauri::PhysicalSize::new(w, h)));
+    Ok(())
+}
+
+#[tauri::command]
 fn get_pending_deep_link() -> Option<String> {
     std::env::args()
         .skip(1)
@@ -1091,6 +1114,7 @@ fn main() {
             window_close,
             window_is_maximized,
             window_start_dragging,
+            window_snap,
             open_external,
             start_oauth_loopback,
             get_pending_deep_link,

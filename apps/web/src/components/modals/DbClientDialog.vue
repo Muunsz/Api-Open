@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import InlinePageContainer from '../InlinePageContainer.vue';
 import { computed, ref, watch } from 'vue';
+import { modKeyLabel } from '../../utils/platform';
 import {
   Connection,
   CopyDocument,
@@ -550,7 +551,7 @@ function exportResultsCsv() {
                 :value="q"
               />
             </el-select>
-            <el-tag size="small" type="info" effect="plain">Ctrl+Enter</el-tag>
+            <el-tag size="small" type="info" effect="plain">{{ modKeyLabel }}+Enter</el-tag>
           </div>
         </div>
 
@@ -623,7 +624,7 @@ function exportResultsCsv() {
         </div>
         <div v-else class="db-empty-wrap">
           <el-empty
-            :description="durationMs !== null ? 'Query berhasil — 0 baris dikembalikan' : 'Pilih database di atas, klik Lihat Tabel atau tulis query lalu tekan Run SQL (Ctrl+Enter)'"
+            :description="durationMs !== null ? 'Query berhasil — 0 baris dikembalikan' : `Pilih database di atas, klik Lihat Tabel atau tulis query lalu tekan Run SQL (${modKeyLabel}+Enter)`"
             :image-size="52"
           />
         </div>
