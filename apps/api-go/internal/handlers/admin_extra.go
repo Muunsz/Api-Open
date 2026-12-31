@@ -14,7 +14,7 @@ func AdminListWorkspaces(gdb *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		q := strings.TrimSpace(c.Query("q"))
 		var list []models.Workspace
-		tx := gdb.Preload("Owner").Order(`"createdAt" desc`).Limit(100)
+		tx := gdb.Preload("Members.User").Order(`"createdAt" desc`).Limit(100)
 		if q != "" {
 			like := "%" + q + "%"
 			tx = tx.Where("name ILIKE ?", like)
@@ -106,7 +106,7 @@ func AdminDeleteRequest(gdb *gorm.DB) gin.HandlerFunc {
 func AdminListHistories(gdb *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var list []models.RequestHistory
-		if err := gdb.Preload("User").Order(`"createdAt" desc`).Limit(100).Find(&list).Error; err != nil {
+		if err := gdb.Order(`"createdAt" desc`).Limit(100).Find(&list).Error; err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"message": err.Error()})
 			return
 		}
@@ -124,7 +124,7 @@ func AdminPurgeHistories(gdb *gorm.DB) gin.HandlerFunc {
 func AdminListActivities(gdb *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var list []models.ActivityLog
-		if err := gdb.Preload("User").Order(`"createdAt" desc`).Limit(100).Find(&list).Error; err != nil {
+		if err := gdb.Order(`"created_at" desc`).Limit(100).Find(&list).Error; err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"message": err.Error()})
 			return
 		}
@@ -142,7 +142,7 @@ func AdminPurgeActivities(gdb *gorm.DB) gin.HandlerFunc {
 func AdminListEmails(gdb *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var list []models.EmailLog
-		if err := gdb.Order(`"createdAt" desc`).Limit(100).Find(&list).Error; err != nil {
+		if err := gdb.Order(`"created_at" desc`).Limit(100).Find(&list).Error; err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"message": err.Error()})
 			return
 		}
