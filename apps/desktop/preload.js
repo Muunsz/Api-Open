@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('apiOpenDesktop', {
   windowToggleMaximize: () => ipcRenderer.invoke('api-open:window-toggle-maximize'),
   windowClose: () => ipcRenderer.invoke('api-open:window-close'),
   windowIsMaximized: () => ipcRenderer.invoke('api-open:window-is-maximized'),
+  setTitleBarTheme: (theme) => ipcRenderer.invoke('api-open:set-titlebar-theme', theme),
   startOAuthLoopback: () => ipcRenderer.invoke('api-open:oauth-start'),
   openExternal: (url) => ipcRenderer.invoke('api-open:open-external', url),
   checkForUpdates: () => ipcRenderer.invoke('api-open:check-updates'),

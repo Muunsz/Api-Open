@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from "vue";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
 import {
   ArrowDown,
   Bell,
@@ -19,6 +19,7 @@ import { resolveImageProxyUrl } from "../services/proxyService";
 import { useConsoleStore } from "../stores/console";
 import { useSettingsStore } from "../stores/settings";
 import { useWorkspaceStore } from "../stores/workspace";
+import { modKeyLabel } from "../utils/platform";
 import type { ClientProtocol, NotificationTab } from "../types/app";
 
 defineProps<{
@@ -75,10 +76,19 @@ const desktopBridge = (
       windowClose?: () => Promise<void>;
       windowIsMaximized?: () => Promise<boolean>;
       windowStartDragging?: () => Promise<void>;
+      setTitleBarTheme?: (theme: 'light' | 'dark') => Promise<void>;
     };
   }
 ).apiOpenDesktop;
 const isDesktopApp = Boolean(desktopBridge?.isDesktop);
+
+watch(
+  () => settings.effectiveTheme,
+  (theme: 'light' | 'dark') => {
+    desktopBridge?.setTitleBarTheme?.(theme)?.catch(() => undefined);
+  },
+  { immediate: true },
+);
 const desktopAppVersion = ref("1.2.0");
 const isWindowMaximized = ref(false);
 
@@ -400,12 +410,12 @@ async function handleDeleteWorkspaceOption(id: string, name: string) {
       <button
         type="button"
         class="top-search-bar"
-        title="Search API (Ctrl+K)"
+        :title="`Search API (${modKeyLabel}+K)`"
         @click="emit('open-search')"
       >
         <el-icon><Search /></el-icon>
         <span class="top-search-placeholder">Search API...</span>
-        <kbd class="kbd-key">Ctrl+K</kbd>
+        <kbd class="kbd-key">{{ modKeyLabel }}+K</kbd>
       </button>
       <el-button
         v-if="!isDesktopApp"

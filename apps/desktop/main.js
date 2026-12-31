@@ -4,6 +4,7 @@ const {
   Menu,
   dialog,
   ipcMain,
+  nativeTheme,
   safeStorage,
   shell,
 } = require('electron');
@@ -557,6 +558,12 @@ function createWindow() {
   }
 
   win.on('close', () => saveWindowState(win));
+
+  ipcMain.removeHandler('api-open:set-titlebar-theme');
+  ipcMain.handle('api-open:set-titlebar-theme', (_e, theme) => {
+    nativeTheme.themeSource = theme === 'light' ? 'light' : 'dark';
+    return true;
+  });
 
   win.webContents.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown') return;
