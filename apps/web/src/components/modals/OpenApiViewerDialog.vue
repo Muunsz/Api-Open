@@ -140,13 +140,19 @@ async function syncSpecToCollection() {
       }));
 
     if (toCreate.length > 0) {
-      const createdReqs = await workspaceApi.createRequestsBulk(
-        ws.accessToken ?? '',
-        node.collection.id,
-        toCreate,
-      );
-      createdReqs.forEach((r) => ws.upsertLocalRequest(r));
-      ElMessage.success(`Synced ${createdReqs.length} new endpoint(s) into "${node.label}"`);
+      const CHUNK_SIZE = 40;
+      let totalCreated = 0;
+      for (let i = 0; i < toCreate.length; i += CHUNK_SIZE) {
+        const chunk = toCreate.slice(i, i + CHUNK_SIZE);
+        const createdReqs = await workspaceApi.createRequestsBulk(
+          ws.accessToken ?? '',
+          node.collection.id,
+          chunk,
+        );
+        createdReqs.forEach((r) => ws.upsertLocalRequest(r));
+        totalCreated += createdReqs.length;
+      }
+      ElMessage.success(`Synced ${totalCreated} new endpoint(s) into "${node.label}"`);
     } else {
       ElMessage.info(`All ${endpoints.value.length} spec endpoints are already in "${node.label}"`);
     }

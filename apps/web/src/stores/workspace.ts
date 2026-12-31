@@ -1848,18 +1848,31 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       }
       advanceOperationProgress(`Folder: ${node.name}`);
       if (node.requests.length > 0) {
-        const createdReqs = await workspaceApi.createRequestsBulk(
-          accessToken.value!,
-          createdCol.id,
-          node.requests,
-        );
-        for (const req of createdReqs) {
-          upsertLocalRequest(req);
+        const CHUNK_SIZE = 40;
+        for (let i = 0; i < node.requests.length; i += CHUNK_SIZE) {
+          const chunk = node.requests.slice(i, i + CHUNK_SIZE);
+          const createdReqs = await workspaceApi.createRequestsBulk(
+            accessToken.value!,
+            createdCol.id,
+            chunk,
+          );
+          for (const req of createdReqs) {
+            upsertLocalRequest(req);
+          }
+          advanceOperationProgress(
+            `${Math.min(i + chunk.length, node.requests.length)}/${node.requests.length} requests in ${node.name}`,
+            chunk.length,
+          );
         }
-        advanceOperationProgress(`${createdReqs.length} requests in ${node.name}`);
       }
-      for (const sub of node.folders) {
-        await saveImportedNode(sub, createdCol.id);
+      if (node.folders.length > 0) {
+        const CONCURRENCY = 3;
+        for (let i = 0; i < node.folders.length; i += CONCURRENCY) {
+          const slice = node.folders.slice(i, i + CONCURRENCY);
+          await Promise.all(
+            slice.map((sub) => saveImportedNode(sub, createdCol.id)),
+          );
+        }
       }
     });
   }
@@ -1869,12 +1882,10 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     rootNode: ImportedCollectionNode,
     targetParentId?: string,
   ) {
-    const totalSteps = countImportedItems(rootNode) + 1;
+    const totalSteps = countImportedItems(rootNode);
     startOperationProgress(label, totalSteps);
     try {
       await saveImportedNode(rootNode, targetParentId);
-      advanceOperationProgress('Refreshing collections...', 0);
-      await refreshCollections();
       finishOperationProgress();
     } catch (err) {
       resetOperationProgress();
