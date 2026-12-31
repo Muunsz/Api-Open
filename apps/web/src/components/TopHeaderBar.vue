@@ -712,7 +712,7 @@ async function handleDeleteWorkspaceOption(id: string, name: string) {
         </el-button>
       </template>
 
-      <div v-if="isDesktopApp && !hasNativeWindowControls" class="window-controls" aria-label="Window controls">
+      <div v-if="isDesktopApp" class="window-controls" aria-label="Window controls">
         <button
           type="button"
           class="win-ctrl-btn"
@@ -1348,55 +1348,8 @@ async function handleDeleteWorkspaceOption(id: string, name: string) {
 .top-bar.is-desktop-frameless .protocol-segmented,
 .top-bar.is-desktop-frameless .top-search-bar,
 .top-bar.is-desktop-frameless .user-btn,
-.top-bar.is-desktop-frameless .top-bar.is-desktop-frameless.has-native-controls {
-  padding-right: 146px;
-}
-.win-max-wrap {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-}
-.win-snap-popover {
-  position: absolute;
-  top: 34px;
-  right: -28px;
-  z-index: 3000;
-  display: grid;
-  grid-template-columns: repeat(2, 68px);
-  gap: 8px;
-  padding: 10px;
-  border-radius: 10px;
-  border: 1px solid var(--ao-border);
-  background: var(--ao-surface-elevated);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
-}
-.snap-group {
-  display: grid;
-  grid-auto-columns: 1fr;
-  grid-auto-rows: 1fr;
-  gap: 3px;
-  height: 42px;
-  padding: 3px;
-  border-radius: 6px;
-  background: var(--ao-surface-2);
-}
-.snap-zone {
-  border: 1px solid var(--ao-border);
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--ao-text) 12%, transparent);
-  cursor: pointer;
-  padding: 0;
-  transition: background-color 0.12s, border-color 0.12s;
-}
-.snap-zone:hover {
-  background: var(--el-color-primary);
-  border-color: var(--el-color-primary);
-}
-.window-controls {
+.top-bar.is-desktop-frameless .window-controls {
   -webkit-app-region: no-drag;
-}
-.top-bar.is-desktop-frameless.has-native-controls {
-  padding-right: 146px;
 }
 .win-max-wrap {
   position: relative;

@@ -540,16 +540,7 @@ function createWindow() {
     minWidth: 960,
     minHeight: 640,
     title: 'Api-Open',
-    ...(process.platform === 'win32'
-      ? {
-          titleBarStyle: 'hidden',
-          titleBarOverlay: {
-            color: '#00000000',
-            symbolColor: nativeTheme.shouldUseDarkColors ? '#e2e8f0' : '#1e293b',
-            height: 54,
-          },
-        }
-      : { frame: false }),
+    frame: false,
     ...(appIcon ? { icon: appIcon } : {}),
     autoHideMenuBar: true,
     webPreferences: {
@@ -568,24 +559,19 @@ function createWindow() {
 
   win.on('close', () => saveWindowState(win));
 
-  if (process.platform === 'win32' && typeof win.setTitleBarOverlay === 'function') {
-    const syncOverlayTheme = (isDark) => {
-      try {
-        win.setTitleBarOverlay({
-          color: '#00000000',
-          symbolColor: isDark ? '#e2e8f0' : '#1e293b',
-          height: 54,
-        });
-      } catch {
-        // ignore if unsupported
-      }
-    };
-    nativeTheme.on('updated', () => syncOverlayTheme(nativeTheme.shouldUseDarkColors));
-    ipcMain.removeHandler('api-open:set-titlebar-theme');
-    ipcMain.handle('api-open:set-titlebar-theme', (_e, theme) => {
-      syncOverlayTheme(theme === 'dark');
+  ipcMain.removeHandler('api-open:window-snap');
+  ipcMain.handle('api-open:window-snap', (_e, { xRatio, yRatio, wRatio, hRatio }) => {
+    const { screen } = require('electron');
+    const work = screen.getDisplayMatching(win.getBounds()).workArea;
+    if (win.isMaximized()) win.unmaximize();
+    win.setBounds({
+      x: Math.round(work.x + work.width * Number(xRatio || 0)),
+      y: Math.round(work.y + work.height * Number(yRatio || 0)),
+      width: Math.max(320, Math.round(work.width * Number(wRatio || 0.5))),
+      height: Math.max(240, Math.round(work.height * Number(hRatio || 1))),
     });
-  }
+    return true;
+  });
 
   win.webContents.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown') return;

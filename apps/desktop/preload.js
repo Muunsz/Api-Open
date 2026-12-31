@@ -5,7 +5,9 @@ contextBridge.exposeInMainWorld('apiOpenDesktop', {
   versions: process.versions,
   isDesktop: true,
   runtime: 'electron',
-  hasNativeWindowControls: process.platform === 'win32',
+  hasNativeWindowControls: false,
+  windowSnap: (xRatio, yRatio, wRatio, hRatio) =>
+    ipcRenderer.invoke('api-open:window-snap', { xRatio, yRatio, wRatio, hRatio }),
   executeRequest: (payload) =>
     ipcRenderer.invoke('api-open:execute-request', payload),
   saveFile: (options) => ipcRenderer.invoke('api-open:save-file', options),
