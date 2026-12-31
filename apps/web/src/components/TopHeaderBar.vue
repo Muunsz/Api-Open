@@ -39,7 +39,6 @@ const emit = defineEmits<{
   (e: "open-variables"): void;
   (e: "open-console"): void;
   (e: "open-auth"): void;
-  (e: "open-backpanel"): void;
 }>();
 
 const ws = useWorkspaceStore();
@@ -626,9 +625,6 @@ async function handleDeleteWorkspaceOption(id: string, name: string) {
               @click="emit('open-team')"
             >
               Team settings
-            </el-dropdown-item>
-            <el-dropdown-item divided @click="emit('open-backpanel')">
-              Admin Backpanel
             </el-dropdown-item>
           </el-dropdown-menu>
         </template>

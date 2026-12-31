@@ -1506,7 +1506,6 @@ async function openEnvDialog(envId?: string) {
         @open-variables="variablesDrawerVisible = !variablesDrawerVisible"
         @open-console="consoleDrawerVisible = true"
         @open-auth="authDialogVisible = true"
-        @open-backpanel="openBackpanel"
       />
 
       <el-container
