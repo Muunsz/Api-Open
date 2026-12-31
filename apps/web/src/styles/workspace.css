@@ -466,11 +466,13 @@
   display: flex;
   align-items: flex-end;
   gap: 3px;
+  min-height: 35px;
   width: max-content;
   transform: none !important;
 }
 
 .workspace-tab-header .request-doc-tabs .el-tabs__item {
+  box-sizing: border-box;
   display: inline-flex !important;
   align-items: center;
   height: 32px;
