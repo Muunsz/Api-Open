@@ -55,6 +55,34 @@ window.addEventListener('unhandledrejection', (event) => {
 
 app.mount('#app');
 
+if (typeof document !== 'undefined') {
+  document.addEventListener(
+    'wheel',
+    (e: WheelEvent) => {
+      if (e.deltaY === 0 || e.deltaX !== 0 || e.ctrlKey || e.metaKey) return;
+      let el = e.target as HTMLElement | null;
+      while (el && el !== document.body && el !== document.documentElement) {
+        const style = window.getComputedStyle(el);
+        const canOverflowX =
+          style.overflowX === 'auto' ||
+          style.overflowX === 'scroll' ||
+          el.classList.contains('el-tabs__nav-scroll');
+        const hasHorizontalOverflow = el.scrollWidth > el.clientWidth + 2;
+        const hasVerticalOverflow =
+          el.scrollHeight > el.clientHeight + 2 &&
+          (style.overflowY === 'auto' || style.overflowY === 'scroll');
+        if (canOverflowX && hasHorizontalOverflow && !hasVerticalOverflow) {
+          el.scrollLeft += e.deltaY;
+          e.preventDefault();
+          return;
+        }
+        el = el.parentElement;
+      }
+    },
+    { passive: false },
+  );
+}
+
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').catch(() => undefined);
