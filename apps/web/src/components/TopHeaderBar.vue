@@ -98,12 +98,21 @@ watch(
 const desktopAppVersion = ref("1.2.0");
 const isWindowMaximized = ref(false);
 const snapMenuVisible = ref(false);
+const maxWrapRef = ref<HTMLElement | null>(null);
+const snapPopoverPos = ref({ top: 44, right: 44 });
 let snapHideTimer: ReturnType<typeof setTimeout> | null = null;
 
 function openSnapMenu() {
   if (snapHideTimer) {
     clearTimeout(snapHideTimer);
     snapHideTimer = null;
+  }
+  if (maxWrapRef.value) {
+    const rect = maxWrapRef.value.getBoundingClientRect();
+    snapPopoverPos.value = {
+      top: Math.round(rect.bottom + 6),
+      right: Math.max(8, Math.round(window.innerWidth - rect.right - 26)),
+    };
   }
   snapMenuVisible.value = true;
 }
@@ -725,6 +734,7 @@ async function handleDeleteWorkspaceOption(id: string, name: string) {
           </svg>
         </button>
         <div
+          ref="maxWrapRef"
           class="win-max-wrap"
           @mouseenter="openSnapMenu"
           @mouseleave="scheduleCloseSnapMenu"
@@ -743,27 +753,36 @@ async function handleDeleteWorkspaceOption(id: string, name: string) {
               <path d="M3.5 4V2.5h6v6H8M2.5 4h6v6h-6V4z" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" />
             </svg>
           </button>
-          <div v-if="snapMenuVisible" class="win-snap-popover" @mousedown.stop>
-            <div class="snap-group" title="50% / 50%">
-              <button type="button" class="snap-zone" style="grid-column:1;grid-row:1/span 2" title="Left Half" @click="applyWindowSnap(0, 0, 0.5, 1)" />
-              <button type="button" class="snap-zone" style="grid-column:2;grid-row:1/span 2" title="Right Half" @click="applyWindowSnap(0.5, 0, 0.5, 1)" />
+          <Teleport to="body">
+            <div
+              v-if="snapMenuVisible"
+              class="win-snap-popover"
+              :style="{ top: `${snapPopoverPos.top}px`, right: `${snapPopoverPos.right}px` }"
+              @mouseenter="openSnapMenu"
+              @mouseleave="scheduleCloseSnapMenu"
+              @mousedown.stop
+            >
+              <div class="snap-group" title="50% / 50%">
+                <button type="button" class="snap-zone" style="grid-column:1;grid-row:1/span 2" title="Left Half" @click="applyWindowSnap(0, 0, 0.5, 1)" />
+                <button type="button" class="snap-zone" style="grid-column:2;grid-row:1/span 2" title="Right Half" @click="applyWindowSnap(0.5, 0, 0.5, 1)" />
+              </div>
+              <div v-if="isWideScreen" class="snap-group" title="66% / 34%">
+                <button type="button" class="snap-zone" style="grid-column:1/span 2;grid-row:1/span 2" title="Left 2/3" @click="applyWindowSnap(0, 0, 0.667, 1)" />
+                <button type="button" class="snap-zone" style="grid-column:3;grid-row:1/span 2" title="Right 1/3" @click="applyWindowSnap(0.667, 0, 0.333, 1)" />
+              </div>
+              <div class="snap-group" title="Left Half + 2 Right Quarters">
+                <button type="button" class="snap-zone" style="grid-column:1;grid-row:1/span 2" title="Left Half" @click="applyWindowSnap(0, 0, 0.5, 1)" />
+                <button type="button" class="snap-zone" style="grid-column:2;grid-row:1" title="Top Right" @click="applyWindowSnap(0.5, 0, 0.5, 0.5)" />
+                <button type="button" class="snap-zone" style="grid-column:2;grid-row:2" title="Bottom Right" @click="applyWindowSnap(0.5, 0.5, 0.5, 0.5)" />
+              </div>
+              <div class="snap-group" title="4 Quarters">
+                <button type="button" class="snap-zone" style="grid-column:1;grid-row:1" title="Top Left" @click="applyWindowSnap(0, 0, 0.5, 0.5)" />
+                <button type="button" class="snap-zone" style="grid-column:2;grid-row:1" title="Top Right" @click="applyWindowSnap(0.5, 0, 0.5, 0.5)" />
+                <button type="button" class="snap-zone" style="grid-column:1;grid-row:2" title="Bottom Left" @click="applyWindowSnap(0, 0.5, 0.5, 0.5)" />
+                <button type="button" class="snap-zone" style="grid-column:2;grid-row:2" title="Bottom Right" @click="applyWindowSnap(0.5, 0.5, 0.5, 0.5)" />
+              </div>
             </div>
-            <div v-if="isWideScreen" class="snap-group" title="66% / 34%">
-              <button type="button" class="snap-zone" style="grid-column:1/span 2;grid-row:1/span 2" title="Left 2/3" @click="applyWindowSnap(0, 0, 0.667, 1)" />
-              <button type="button" class="snap-zone" style="grid-column:3;grid-row:1/span 2" title="Right 1/3" @click="applyWindowSnap(0.667, 0, 0.333, 1)" />
-            </div>
-            <div class="snap-group" title="Left Half + 2 Right Quarters">
-              <button type="button" class="snap-zone" style="grid-column:1;grid-row:1/span 2" title="Left Half" @click="applyWindowSnap(0, 0, 0.5, 1)" />
-              <button type="button" class="snap-zone" style="grid-column:2;grid-row:1" title="Top Right" @click="applyWindowSnap(0.5, 0, 0.5, 0.5)" />
-              <button type="button" class="snap-zone" style="grid-column:2;grid-row:2" title="Bottom Right" @click="applyWindowSnap(0.5, 0.5, 0.5, 0.5)" />
-            </div>
-            <div class="snap-group" title="4 Quarters">
-              <button type="button" class="snap-zone" style="grid-column:1;grid-row:1" title="Top Left" @click="applyWindowSnap(0, 0, 0.5, 0.5)" />
-              <button type="button" class="snap-zone" style="grid-column:2;grid-row:1" title="Top Right" @click="applyWindowSnap(0.5, 0, 0.5, 0.5)" />
-              <button type="button" class="snap-zone" style="grid-column:1;grid-row:2" title="Bottom Left" @click="applyWindowSnap(0, 0.5, 0.5, 0.5)" />
-              <button type="button" class="snap-zone" style="grid-column:2;grid-row:2" title="Bottom Right" @click="applyWindowSnap(0.5, 0.5, 0.5, 0.5)" />
-            </div>
-          </div>
+          </Teleport>
         </div>
         <button
           type="button"
@@ -1357,10 +1376,8 @@ async function handleDeleteWorkspaceOption(id: string, name: string) {
   align-items: center;
 }
 .win-snap-popover {
-  position: absolute;
-  top: 34px;
-  right: -28px;
-  z-index: 3000;
+  position: fixed;
+  z-index: 9999;
   display: grid;
   grid-template-columns: repeat(2, 68px);
   gap: 8px;
