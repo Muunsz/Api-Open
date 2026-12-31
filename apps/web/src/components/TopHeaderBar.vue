@@ -101,23 +101,50 @@ const snapMenuVisible = ref(false);
 const maxWrapRef = ref<HTMLElement | null>(null);
 const snapPopoverPos = ref({ top: 44, right: 44 });
 let snapHideTimer: ReturnType<typeof setTimeout> | null = null;
+let snapOpenTimer: ReturnType<typeof setTimeout> | null = null;
 
-function openSnapMenu() {
+function cancelSnapTimers() {
   if (snapHideTimer) {
     clearTimeout(snapHideTimer);
     snapHideTimer = null;
   }
-  if (maxWrapRef.value) {
-    const rect = maxWrapRef.value.getBoundingClientRect();
-    snapPopoverPos.value = {
-      top: Math.round(rect.bottom + 6),
-      right: Math.max(8, Math.round(window.innerWidth - rect.right - 26)),
-    };
+  if (snapOpenTimer) {
+    clearTimeout(snapOpenTimer);
+    snapOpenTimer = null;
   }
-  snapMenuVisible.value = true;
+}
+
+function scheduleOpenSnapMenu() {
+  if (snapHideTimer) {
+    clearTimeout(snapHideTimer);
+    snapHideTimer = null;
+  }
+  if (snapMenuVisible.value || snapOpenTimer) return;
+  snapOpenTimer = setTimeout(() => {
+    snapOpenTimer = null;
+    if (maxWrapRef.value) {
+      const rect = maxWrapRef.value.getBoundingClientRect();
+      snapPopoverPos.value = {
+        top: Math.round(rect.bottom + 6),
+        right: Math.max(8, Math.round(window.innerWidth - rect.right - 26)),
+      };
+    }
+    snapMenuVisible.value = true;
+  }, 450);
+}
+
+function keepSnapMenuOpen() {
+  if (snapHideTimer) {
+    clearTimeout(snapHideTimer);
+    snapHideTimer = null;
+  }
 }
 
 function scheduleCloseSnapMenu() {
+  if (snapOpenTimer) {
+    clearTimeout(snapOpenTimer);
+    snapOpenTimer = null;
+  }
   if (snapHideTimer) clearTimeout(snapHideTimer);
   snapHideTimer = setTimeout(() => {
     snapMenuVisible.value = false;
@@ -125,6 +152,7 @@ function scheduleCloseSnapMenu() {
 }
 
 async function applyWindowSnap(x: number, y: number, w: number, h: number) {
+  cancelSnapTimers();
   snapMenuVisible.value = false;
   await desktopBridge?.windowSnap?.(x, y, w, h).catch(() => undefined);
   isWindowMaximized.value = false;
@@ -736,7 +764,7 @@ async function handleDeleteWorkspaceOption(id: string, name: string) {
         <div
           ref="maxWrapRef"
           class="win-max-wrap"
-          @mouseenter="openSnapMenu"
+          @mouseenter="scheduleOpenSnapMenu"
           @mouseleave="scheduleCloseSnapMenu"
         >
           <button
@@ -744,7 +772,7 @@ async function handleDeleteWorkspaceOption(id: string, name: string) {
             class="win-ctrl-btn"
             :title="isWindowMaximized ? 'Restore' : 'Maximize (Hover for Snap Layouts)'"
             :aria-label="isWindowMaximized ? 'Restore' : 'Maximize'"
-            @click="handleWindowToggleMaximize"
+            @click="cancelSnapTimers(); snapMenuVisible = false; handleWindowToggleMaximize()"
           >
             <svg v-if="!isWindowMaximized" width="11" height="11" viewBox="0 0 12 12" fill="none">
               <rect x="2.2" y="2.2" width="7.6" height="7.6" rx="1" stroke="currentColor" stroke-width="1.2" />
@@ -758,7 +786,7 @@ async function handleDeleteWorkspaceOption(id: string, name: string) {
               v-if="snapMenuVisible"
               class="win-snap-popover"
               :style="{ top: `${snapPopoverPos.top}px`, right: `${snapPopoverPos.right}px` }"
-              @mouseenter="openSnapMenu"
+              @mouseenter="keepSnapMenuOpen"
               @mouseleave="scheduleCloseSnapMenu"
               @mousedown.stop
             >
