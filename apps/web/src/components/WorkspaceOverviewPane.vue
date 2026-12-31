@@ -444,11 +444,13 @@ async function handleDeleteActiveWorkspace() {
 .workspace-overview-page {
   flex: 1;
   min-height: 0;
+  min-width: 0;
   overflow-y: auto;
   background: var(--ao-surface);
   border: none;
   border-radius: 0;
   padding: 24px 28px;
+  container-type: inline-size;
 }
 .overview-layout {
   display: grid;
@@ -589,6 +591,18 @@ async function handleDeleteActiveWorkspace() {
 }
 .overview-quick-actions :deep(.el-button + .el-button) {
   margin-left: 0;
+}
+@container (max-width: 700px) {
+  .workspace-overview-page {
+    padding: 16px;
+  }
+  .overview-layout {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .overview-collections-grid {
+    grid-template-columns: 1fr;
+  }
 }
 @media (max-width: 960px) {
   .overview-layout {

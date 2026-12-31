@@ -457,6 +457,7 @@ async function saveEnvVars() {
   flex-direction: column;
   gap: 12px;
   min-width: 0;
+  container-type: inline-size;
 }
 .env-card {
   padding: 12px 14px;
@@ -474,11 +475,27 @@ async function saveEnvVars() {
   flex-shrink: 0;
 }
 .env-bar-group {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
   min-width: 0;
+}
+.env-bar-group :deep(.el-button + .el-button) {
+  margin-left: 0 !important;
+}
+.env-bar-group :deep(.el-select),
+.env-bar-group :deep(.el-input) {
+  max-width: 100%;
+}
+@container (max-width: 520px) {
+  .env-toolbar-card {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .env-bar-group {
+    width: 100%;
+  }
 }
 .env-table-card {
   flex: 0 1 auto;

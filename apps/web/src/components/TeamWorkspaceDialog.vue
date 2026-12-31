@@ -207,22 +207,24 @@ async function handleInviteMember() {
               v-model="newTeamName"
               size="default"
               placeholder="New team workspace name"
-              style="flex: 1; min-width: 180px; max-width: 280px"
+              class="team-flex-input"
             />
             <el-button size="default" type="primary" @click="handleCreateTeam">
               Create Team Workspace
             </el-button>
           </div>
 
-          <el-divider>Invite Member to Current Workspace</el-divider>
+          <div class="team-section-divider">
+            <span>Invite Member to Current Workspace</span>
+          </div>
           <div class="env-create-row" style="margin-bottom: 0">
             <el-input
               v-model="inviteEmail"
               size="default"
               placeholder="teammate@example.com"
-              style="flex: 1; min-width: 180px; max-width: 280px"
+              class="team-flex-input"
             />
-            <el-select v-model="inviteRole" size="default" style="width: 120px">
+            <el-select v-model="inviteRole" size="default" style="width: 115px">
               <el-option label="Editor" value="EDITOR" />
               <el-option label="Viewer" value="VIEWER" />
               <el-option label="Owner" value="OWNER" />
@@ -238,7 +240,8 @@ async function handleInviteMember() {
           </div>
         </div>
 
-        <el-table :data="ws.members" size="default" border style="width: 100%">
+        <div class="team-table-scroll">
+          <el-table :data="ws.members" size="default" border style="width: 100%">
           <el-table-column label="Email" prop="user.email" />
           <el-table-column label="Role" width="130">
             <template #default="{ row }">
@@ -268,6 +271,7 @@ async function handleInviteMember() {
             </template>
           </el-table-column>
         </el-table>
+        </div>
       </el-tab-pane>
 
       <el-tab-pane :label="`API Keys (${apiKeys.length})`" name="apikeys">
@@ -386,12 +390,42 @@ async function handleInviteMember() {
   border: 1px solid var(--ao-border);
   background: var(--ao-surface-2);
   margin-bottom: 12px;
+  container-type: inline-size;
+}
+.team-section-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--ao-border);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ao-text-muted);
 }
 .env-create-row {
   display: flex;
   gap: 8px;
   align-items: center;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
   flex-wrap: wrap;
+}
+.env-create-row :deep(.el-button + .el-button) {
+  margin-left: 0;
+}
+.team-flex-input {
+  flex: 1 1 180px;
+  min-width: 0;
+  max-width: 280px;
+}
+.team-table-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+@container (max-width: 440px) {
+  .team-flex-input {
+    max-width: 100%;
+    flex-basis: 100%;
+  }
 }
 </style>

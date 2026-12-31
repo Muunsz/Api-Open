@@ -178,7 +178,14 @@ const globalEnvs = computed(() => ws.environments.filter((e) => e.isGlobal));
 .vars-list {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
+}
+.vars-list :deep(.el-button) {
+  width: 100%;
+  justify-content: flex-start;
+  margin-left: 0 !important;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .var-row {
   display: flex;

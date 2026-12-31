@@ -587,50 +587,50 @@ onUnmounted(() => {
           <div class="bp-kpi-grid">
             <div class="bp-kpi-card">
               <div class="bp-kpi-label">Users</div>
-              <div class="bp-kpi-val">{{ overview.counts.users }}</div>
-              <div class="bp-kpi-sub">{{ overview.counts.workspaceMembers }} memberships</div>
+              <div class="bp-kpi-val">{{ overview.counts?.users ?? 0 }}</div>
+              <div class="bp-kpi-sub">{{ overview.counts?.workspaceMembers ?? 0 }} memberships</div>
             </div>
             <div class="bp-kpi-card">
               <div class="bp-kpi-label">Workspaces</div>
-              <div class="bp-kpi-val">{{ overview.counts.workspaces }}</div>
+              <div class="bp-kpi-val">{{ overview.counts?.workspaces ?? 0 }}</div>
               <div class="bp-kpi-sub">
-                {{ overview.counts.personalWorkspaces }} personal / {{ overview.counts.teamWorkspaces }} team
+                {{ overview.counts?.personalWorkspaces ?? 0 }} personal / {{ overview.counts?.teamWorkspaces ?? 0 }} team
               </div>
             </div>
             <div class="bp-kpi-card">
               <div class="bp-kpi-label">Collections &amp; APIs</div>
-              <div class="bp-kpi-val">{{ overview.counts.collections }} / {{ overview.counts.apiRequests }}</div>
-              <div class="bp-kpi-sub">{{ overview.counts.collectionSnapshots }} snapshots</div>
+              <div class="bp-kpi-val">{{ overview.counts?.collections ?? 0 }} / {{ overview.counts?.apiRequests ?? 0 }}</div>
+              <div class="bp-kpi-sub">{{ overview.counts?.collectionSnapshots ?? 0 }} snapshots</div>
             </div>
             <div class="bp-kpi-card">
               <div class="bp-kpi-label">24h Traffic</div>
-              <div class="bp-kpi-val">{{ overview.traffic24h.requests }}</div>
+              <div class="bp-kpi-val">{{ overview.traffic24h?.requests ?? 0 }}</div>
               <div class="bp-kpi-sub">
-                {{ overview.traffic24h.failedRequests }} errors · avg {{ overview.traffic24h.avgDurationMs }}ms
+                {{ overview.traffic24h?.failedRequests ?? 0 }} errors · avg {{ overview.traffic24h?.avgDurationMs ?? 0 }}ms
               </div>
             </div>
             <div class="bp-kpi-card">
               <div class="bp-kpi-label">Emails (Total / 24h)</div>
-              <div class="bp-kpi-val">{{ overview.counts.emailLogs }} / {{ overview.traffic24h.emails }}</div>
+              <div class="bp-kpi-val">{{ overview.counts?.emailLogs ?? 0 }} / {{ overview.traffic24h?.emails ?? 0 }}</div>
               <div class="bp-kpi-sub">
-                {{ overview.counts.emailLogsSent }} sent · {{ overview.counts.emailLogsFailed }} failed
+                {{ overview.counts?.emailLogsSent ?? 0 }} sent · {{ overview.counts?.emailLogsFailed ?? 0 }} failed
               </div>
             </div>
             <div class="bp-kpi-card">
               <div class="bp-kpi-label">Monitors &amp; Envs</div>
-              <div class="bp-kpi-val">{{ overview.counts.monitors }} / {{ overview.counts.environments }}</div>
-              <div class="bp-kpi-sub">{{ overview.counts.monitorsEnabled }} active monitors</div>
+              <div class="bp-kpi-val">{{ overview.counts?.monitors ?? 0 }} / {{ overview.counts?.environments ?? 0 }}</div>
+              <div class="bp-kpi-sub">{{ overview.counts?.monitorsEnabled ?? 0 }} active monitors</div>
             </div>
             <div class="bp-kpi-card">
               <div class="bp-kpi-label">Activity &amp; Comments</div>
-              <div class="bp-kpi-val">{{ overview.counts.activityLogs }} / {{ overview.counts.requestComments }}</div>
-              <div class="bp-kpi-sub">{{ overview.counts.requestHistories }} total history rows</div>
+              <div class="bp-kpi-val">{{ overview.counts?.activityLogs ?? 0 }} / {{ overview.counts?.requestComments ?? 0 }}</div>
+              <div class="bp-kpi-sub">{{ overview.counts?.requestHistories ?? 0 }} total history rows</div>
             </div>
             <div class="bp-kpi-card">
               <div class="bp-kpi-label">DB &amp; Runtime</div>
-              <div class="bp-kpi-val">{{ overview.system.dbLatencyMs }}ms</div>
+              <div class="bp-kpi-val">{{ overview.system?.dbLatencyMs ?? 0 }}ms</div>
               <div class="bp-kpi-sub">
-                {{ overview.system.nodeVersion }} · RSS {{ overview.system.memoryMb.rss }}MB · up {{ fmtUptime(overview.system.uptimeSeconds) }}
+                {{ overview.system?.nodeVersion ?? 'Go' }} · RSS {{ overview.system?.memoryMb?.rss ?? 0 }}MB · up {{ fmtUptime(overview.system?.uptimeSeconds ?? 0) }}
               </div>
             </div>
           </div>
@@ -649,7 +649,7 @@ onUnmounted(() => {
                 </div>
                 <div class="bp-green-bar" />
                 <div class="bp-status-sub">
-                  {{ overview.system.runtimeHost || 'NestJS API (Node.js)' }}
+                  {{ overview.system?.runtimeHost || 'Go Gin API' }}
                 </div>
               </div>
 
@@ -660,17 +660,17 @@ onUnmounted(() => {
                 </div>
                 <div class="bp-kv-row">
                   <span>SSL Encryption</span>
-                  <strong>{{ overview.system.sslStatus || 'Active (TLS v1.3)' }}</strong>
+                  <strong>{{ overview.system?.sslStatus || 'Active (TLS v1.3)' }}</strong>
                 </div>
                 <div class="bp-kv-row">
                   <span>Global Environment</span>
                   <el-tag size="small" effect="plain" type="primary">
-                    {{ overview.system.environment || 'PRODUCTION' }}
+                    {{ overview.system?.environment || 'PRODUCTION' }}
                   </el-tag>
                 </div>
                 <div class="bp-kv-row">
                   <span>Engine version</span>
-                  <span>Node.js {{ overview.system.nodeVersion }}</span>
+                  <span>{{ overview.system?.nodeVersion ?? 'Go' }}</span>
                 </div>
               </div>
 
@@ -730,35 +730,35 @@ onUnmounted(() => {
               <div class="bp-panel-title">System &amp; Integration Readiness</div>
               <div class="bp-kv-list">
                 <div class="bp-kv-row">
-                  <span>PostgreSQL / Prisma</span>
-                  <el-tag size="small" type="success">{{ overview.system.dbStatus }} ({{ overview.system.dbLatencyMs }}ms)</el-tag>
+                  <span>PostgreSQL / GORM</span>
+                  <el-tag size="small" type="success">{{ overview.system?.dbStatus ?? 'ok' }} ({{ overview.system?.dbLatencyMs ?? 0 }}ms)</el-tag>
                 </div>
                 <div class="bp-kv-row">
                   <span>Memory (Heap Used / Total)</span>
-                  <span>{{ overview.system.memoryMb.heapUsed }} MB / {{ overview.system.memoryMb.heapTotal }} MB</span>
+                  <span>{{ overview.system?.memoryMb?.heapUsed ?? 0 }} MB / {{ overview.system?.memoryMb?.heapTotal ?? 0 }} MB</span>
                 </div>
                 <div class="bp-kv-row">
                   <span>SUPABASE_URL</span>
-                  <el-tag size="small" :type="overview.system.integrations.supabaseUrl ? 'success' : 'danger'">
-                    {{ overview.system.integrations.supabaseUrl ? 'Configured' : 'Missing' }}
+                  <el-tag size="small" :type="overview.system?.integrations?.supabaseUrl ? 'success' : 'danger'">
+                    {{ overview.system?.integrations?.supabaseUrl ? 'Configured' : 'Missing' }}
                   </el-tag>
                 </div>
                 <div class="bp-kv-row">
                   <span>SUPABASE_SERVICE_ROLE_KEY</span>
-                  <el-tag size="small" :type="overview.system.integrations.supabaseServiceRole ? 'success' : 'warning'">
-                    {{ overview.system.integrations.supabaseServiceRole ? 'Configured' : 'Missing' }}
+                  <el-tag size="small" :type="overview.system?.integrations?.supabaseServiceRole ? 'success' : 'warning'">
+                    {{ overview.system?.integrations?.supabaseServiceRole ? 'Configured' : 'Missing' }}
                   </el-tag>
                 </div>
                 <div class="bp-kv-row">
                   <span>Custom SMTP</span>
-                  <el-tag size="small" :type="overview.system.integrations.smtpConfigured ? 'success' : 'warning'">
-                    {{ overview.system.integrations.smtpConfigured ? 'Configured' : 'Not Configured' }}
+                  <el-tag size="small" :type="overview.system?.integrations?.smtpConfigured ? 'success' : 'warning'">
+                    {{ overview.system?.integrations?.smtpConfigured ? 'Configured' : 'Not Configured' }}
                   </el-tag>
                 </div>
                 <div class="bp-kv-row">
                   <span>ADMIN_JWT_SECRET</span>
-                  <el-tag size="small" :type="overview.system.integrations.adminCustomSecret ? 'success' : 'info'">
-                    {{ overview.system.integrations.adminCustomSecret ? 'Explicit' : 'Derived' }}
+                  <el-tag size="small" :type="overview.system?.integrations?.adminCustomSecret ? 'success' : 'info'">
+                    {{ overview.system?.integrations?.adminCustomSecret ? 'Explicit' : 'Derived' }}
                   </el-tag>
                 </div>
               </div>
@@ -882,12 +882,12 @@ onUnmounted(() => {
             <el-table-column prop="type" label="Type" width="100" />
             <el-table-column label="Members" min-width="180">
               <template #default="{ row }">
-                {{ row.members.map((m: any) => `${m.user.email} (${m.role})`).join(', ') }}
+                {{ (row.members ?? []).map((m: any) => `${m.user?.email ?? m.userId ?? '-'} (${m.role})`).join(', ') }}
               </template>
             </el-table-column>
             <el-table-column label="Cols / Envs / Mons" width="140">
               <template #default="{ row }">
-                {{ row._count.collections }} / {{ row._count.environments }} / {{ row._count.monitors }}
+                {{ row._count?.collections ?? 0 }} / {{ row._count?.environments ?? 0 }} / {{ row._count?.monitors ?? 0 }}
               </template>
             </el-table-column>
             <el-table-column label="Updated" width="170">
